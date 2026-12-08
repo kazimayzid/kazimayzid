@@ -1,8 +1,8 @@
 # Database design proposal
 
-No database currently exists. The following is a normalized starting proposal derived from current hard-coded content and requested CMS. Do not create migrations until framework, fields, publishing workflow and asset ownership are approved.
+This document records the pre-Phase-3 model proposal. Phase 3 implements a reviewed subset in `prisma/schema.prisma` and creates an unapplied initial migration. No database currently exists in the configured project environment, and no credentials or target database were available. See [database implementation](DATABASE_IMPLEMENTATION.md) for the actual model scope and omissions.
 
-## Core models
+## Original proposed models (historical)
 
 | Model | Need | Key fields/constraints | Relationships and rationale |
 |---|---|---|---|

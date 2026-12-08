@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-Phases 1 and 2 are implemented in this repository. Phases 3 onward remain proposals. No database or production data was changed.
+Phases 1, 2, and the Phase 3 data foundation are implemented in this repository. No live database or production data was changed. Phases 4 onward remain proposals.
 
 ## Phase 0 — decisions and baseline (completed historically)
 
@@ -19,11 +19,11 @@ Phases 1 and 2 are implemented in this repository. Phases 3 onward remain propos
 - Preserve the one existing public route and six section anchors, stabilize responsive behavior, client boundaries, accessibility and reduced motion.
 - Review dependency paths, remove verified-unused direct packages, apply non-forced semver-compatible security fixes and document the lockfile changes.
 
-## Phase 3 — data foundation and public reads
+## Phase 3 — data foundation (complete; see `DATABASE_IMPLEMENTATION.md`)
 
-- Candidate additions: `prisma`, `@prisma/client` (or current compatible Prisma package split), PostgreSQL driver/adapter, `zod`; exact versions require a chosen Next/Node/deployment matrix.
-- Add `prisma/schema.prisma`, server-only `src/lib/db.ts`, `src/lib/dal/**`, typed content queries, seed/import script for current hard-coded records. Never migrate production in an implementation task without separate data-safe approval.
-- Change section components to accept data props while preserving markup; build public project/service/skill/profile reads. Add slug detail pages only after content agreed.
+- Added Prisma 7.10.1, Neon adapter, Zod environment validation, Prisma schema, generated client setup, server-only lazy client, safe health-check script, tests, and an unapplied initial migration.
+- No data was seeded and the public portfolio remains static. Neon credentials, live connectivity, migration application, and the Cloudflare Worker runtime remain unverified.
+- Public data reads, seed/import, DAL, and UI conversion are still future work; never migrate production without explicit target verification and approval.
 
 ## Phase 4 — admin authentication and CMS
 

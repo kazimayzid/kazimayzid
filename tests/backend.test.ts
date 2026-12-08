@@ -1,0 +1,214 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { parseServerEnv } from "../src/lib/env";
+import { getDb } from "../src/server/db";
+import { getAdminEmails, getSingleAdminEmail, normalizeEmail, resolveAdminAccess } from "../src/server/admin-policy";
+import { rejectPublicSignup } from "../src/server/auth-routes";
+import { MAX_ADMIN_PASSWORD_LENGTH, MIN_ADMIN_PASSWORD_LENGTH, SubmissionGate, submitPasswordResetRequest, validateAdminPassword } from "../src/lib/auth/password-reset";
+
+test("server environment accepts pooled and optional direct PostgreSQL URLs", () => {
+  assert.deepEqual(
+    parseServerEnv({ DATABASE_URL: "postgresql://app:secret@ep-db-pooler.region.aws.neon.tech/app?sslmode=require" }),
+    { DATABASE_URL: "postgresql://app:secret@ep-db-pooler.region.aws.neon.tech/app?sslmode=require" },
+  );
+});
+
+test("server environment rejects missing or malformed database URLs without exposing values", () => {
+  assert.throws(() => parseServerEnv({}), /Database environment configuration is invalid/);
+  assert.throws(
+    () => parseServerEnv({ DATABASE_URL: "postgresql://app@ep-db.region.aws.neon.tech/app" }),
+    /Database environment configuration is invalid/,
+  );
+  assert.throws(
+    () => parseServerEnv({ DATABASE_URL: "postgresql://db/app", NEXT_PUBLIC_DATABASE_URL: "x" }),
+    /must not use the NEXT_PUBLIC_/,
+  );
+});
+
+test("database client initialization is lazy and validates before constructing a client", () => {
+  const previous = process.env.DATABASE_URL;
+  delete process.env.DATABASE_URL;
+  try {
+    assert.throws(() => getDb(), /Database environment configuration is invalid/);
+  } finally {
+    if (previous !== undefined) process.env.DATABASE_URL = previous;
+  }
+});
+
+test("database client can initialize from a server URL without opening a connection", async () => {
+  const previous = process.env.DATABASE_URL;
+  const globalWithClient = globalThis as typeof globalThis & { portfolioPrisma?: ReturnType<typeof getDb> };
+  process.env.DATABASE_URL = "postgresql://app:placeholder@ep-db-pooler.region.aws.neon.tech/app?sslmode=require";
+  try {
+    const client = getDb();
+    assert.ok(client);
+    await client.$disconnect();
+  } finally {
+    delete globalWithClient.portfolioPrisma;
+    if (previous === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previous;
+  }
+});
+
+test("Prisma access is marked server-only and has no client-component imports", async () => {
+  const dbSource = await readFile(fileURLToPath(new URL("../src/server/db.ts", import.meta.url)), "utf8");
+  assert.match(dbSource, /^import ["']server-only["'];/);
+  assert.doesNotMatch(dbSource, /from ["'][^"']*\.client["']/);
+});
+
+test("Prisma CLI config prioritizes the direct URL and never falls back to the pooled URL", async () => {
+  const previousDirect = process.env.DIRECT_URL;
+  const previousPooled = process.env.DATABASE_URL;
+  const directUrl = "postgresql://cli:placeholder@ep-db.region.aws.neon.tech/app?sslmode=require";
+  process.env.DIRECT_URL = directUrl;
+  process.env.DATABASE_URL = "postgresql://app:placeholder@ep-db-pooler.region.aws.neon.tech/app?sslmode=require";
+  try {
+    const config = await import("../prisma7.config");
+    assert.equal(config.default.datasource?.url, directUrl);
+  } finally {
+    if (previousDirect === undefined) delete process.env.DIRECT_URL;
+    else process.env.DIRECT_URL = previousDirect;
+    if (previousPooled === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousPooled;
+  }
+});
+
+test("initial schema and migration encode PostgreSQL provider and integrity requirements", async () => {
+  const schema = await readFile(fileURLToPath(new URL("../prisma/schema.prisma", import.meta.url)), "utf8");
+  const migration = await readFile(
+    fileURLToPath(new URL("../prisma/migrations/20261208000000_init_portfolio_database/migration.sql", import.meta.url)),
+    "utf8",
+  );
+  assert.match(schema, /provider\s*=\s*"postgresql"/);
+  for (const model of ["Profile", "SocialLink", "Project", "Service", "Skill", "Media", "Resume", "ContactMessage", "SiteSetting"]) {
+    assert.match(schema, new RegExp(`model ${model} \\{`));
+  }
+  for (const table of ["profiles", "social_links", "projects", "services", "skills", "media", "resumes", "contact_messages", "site_settings"]) {
+    assert.match(migration, new RegExp(`CREATE TABLE "${table}"`));
+    assert.match(schema, new RegExp(`@@map\\("${table}"\\)`));
+  }
+  assert.match(migration, /profiles_singleton_key_check/);
+  assert.match(migration, /WHERE "isActive" = true/);
+  assert.match(migration, /skills_proficiency_range_check/);
+});
+
+const validAdminSession = {
+  session: { expiresAt: new Date("2030-01-01T00:00:00.000Z") },
+  user: { id: "admin-1", email: " Owner@Example.com ", emailVerified: true, banned: false },
+};
+
+test("admin authorization allows only an active verified exact allowlisted session", async () => {
+  process.env.NEON_ADMIN_EMAILS = " owner@example.com ";
+  const access = await resolveAdminAccess(async () => ({ data: validAdminSession }), Date.parse("2029-01-01"));
+  assert.deepEqual(access.user, { id: "admin-1", email: "owner@example.com" });
+});
+
+test("admin authorization fails closed for absent, errored, expired, unverified, banned, or non-allowlisted sessions", async () => {
+  process.env.NEON_ADMIN_EMAILS = "owner@example.com";
+  const reject = async (data: typeof validAdminSession | null, error?: unknown, now = Date.parse("2029-01-01")) =>
+    resolveAdminAccess(async () => ({ data, error }), now);
+  assert.equal((await reject(null)).response.status, 401);
+  assert.equal((await reject(validAdminSession, new Error("upstream"))).response.status, 401);
+  assert.equal((await reject({ ...validAdminSession, session: { expiresAt: new Date("2028-01-01") } })).response.status, 403);
+  assert.equal((await reject({ ...validAdminSession, user: { ...validAdminSession.user, emailVerified: false } })).response.status, 403);
+  assert.equal((await reject({ ...validAdminSession, user: { ...validAdminSession.user, banned: true } })).response.status, 403);
+  assert.equal((await reject({ ...validAdminSession, user: { ...validAdminSession.user, id: "" } })).response.status, 403);
+  assert.equal((await reject({ ...validAdminSession, user: { ...validAdminSession.user, email: "owner@example.com.evil" } })).response.status, 403);
+  assert.equal((await resolveAdminAccess(async () => ({ data: validAdminSession }), Date.parse("2029-01-01"), "owner@example.com,other@example.com")).response.status, 403);
+  assert.equal((await resolveAdminAccess(async () => ({ data: validAdminSession }), Date.parse("2029-01-01"), "not-an-email")).response.status, 403);
+  delete process.env.NEON_ADMIN_EMAILS;
+  assert.equal((await reject(validAdminSession)).response.status, 403);
+});
+
+test("admin email configuration trims, lowercases, and ignores malformed entries", () => {
+  assert.equal(normalizeEmail(" Owner@Example.com "), "owner@example.com");
+  assert.deepEqual([...getAdminEmails(" , owner@example.com,not-an-email,ADMIN@example.org ")], ["owner@example.com", "admin@example.org"]);
+  assert.equal(getAdminEmails("").size, 0);
+});
+
+test("single-owner configuration requires exactly one valid email address", () => {
+  assert.equal(getSingleAdminEmail(" Owner@Example.com "), "owner@example.com");
+  assert.equal(getSingleAdminEmail(""), null);
+  assert.equal(getSingleAdminEmail("   "), null);
+  assert.equal(getSingleAdminEmail("owner@example.com,admin@example.com"), null);
+  assert.equal(getSingleAdminEmail("invalid-email"), null);
+  assert.equal(getSingleAdminEmail("owner@example.com,invalid-email"), null);
+});
+
+test("Auth proxy rejects account-creating flows while preserving password login, logout, reset, verify, and session flows", async () => {
+  const signup = await rejectPublicSignup(new Request("https://portfolio.test/api/auth/sign-up/email", { method: "POST" }));
+  assert.equal(signup?.status, 403);
+  const socialSignup = await rejectPublicSignup(new Request("https://portfolio.test/api/auth/sign-in/social", { method: "POST" }));
+  assert.equal(socialSignup?.status, 403);
+  const otpSignup = await rejectPublicSignup(new Request("https://portfolio.test/api/auth/sign-in/email-otp", { method: "POST" }));
+  assert.equal(otpSignup?.status, 403);
+  const otpLoginRequest = new Request("https://portfolio.test/api/auth/email-otp/send-verification-otp", { method: "POST", body: JSON.stringify({ type: "sign-in", email: "new@example.com" }) });
+  assert.equal((await rejectPublicSignup(otpLoginRequest))?.status, 403);
+  for (const type of ["email-verification", "forget-password"]) {
+    const allowedOtp = new Request("https://portfolio.test/api/auth/email-otp/send-verification-otp", { method: "POST", body: JSON.stringify({ type, email: "owner@example.com" }) });
+    assert.equal(await rejectPublicSignup(allowedOtp), undefined);
+  }
+  for (const path of ["sign-in/email", "sign-out", "get-session", "request-password-reset", "reset-password", "send-verification-otp", "verify-email"]) {
+    assert.equal(await rejectPublicSignup(new Request(`https://portfolio.test/api/auth/${path}`, { method: "POST" })), undefined);
+  }
+});
+
+test("admin reset password policy accepts 8 through 128 characters and requires exact confirmation", () => {
+  assert.equal(MIN_ADMIN_PASSWORD_LENGTH, 8);
+  assert.equal(MAX_ADMIN_PASSWORD_LENGTH, 128);
+  assert.equal(validateAdminPassword("1234567", "1234567"), "Password must contain at least 8 characters.");
+  for (const length of [8, 9, 12, 128]) {
+    const password = "a".repeat(length);
+    assert.equal(validateAdminPassword(password, password), null, `${length} characters should be accepted`);
+  }
+  assert.equal(validateAdminPassword("a".repeat(129), "a".repeat(129)), "Password cannot exceed 128 characters.");
+  assert.equal(validateAdminPassword("eight888", "eight889"), "Passwords do not match.");
+});
+
+test("password reset request clears the controlled email only after the server accepts it", async () => {
+  let cleared = false;
+  let backendFinished = false;
+  await submitPasswordResetRequest("owner@example.com", () => {
+    assert.equal(backendFinished, true);
+    cleared = true;
+  }, async (input, init) => {
+    assert.equal(input, "/api/admin/auth/password-reset");
+    assert.equal(init?.method, "POST");
+    assert.deepEqual(JSON.parse(String(init?.body)), { email: "owner@example.com" });
+    backendFinished = true;
+    return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json" } });
+  });
+  assert.equal(cleared, true);
+});
+
+test("password reset backend failure preserves the email and exposes only a generic error", async () => {
+  let cleared = false;
+  await assert.rejects(
+    submitPasswordResetRequest("owner@example.com", () => { cleared = true; }, async () =>
+      new Response(JSON.stringify({ error: "Password recovery is temporarily unavailable." }), { status: 503 }),
+    ),
+    /Password recovery could not be completed\. Try again later\./,
+  );
+  assert.equal(cleared, false);
+});
+
+test("password reset submission gate prevents duplicate requests and allows retry after completion", () => {
+  const gate = new SubmissionGate();
+  assert.equal(gate.begin(), true);
+  assert.equal(gate.begin(), false);
+  gate.end();
+  assert.equal(gate.begin(), true);
+  gate.end();
+});
+
+test("forgot password form uses controlled state without calling reset on a dispatched event", async () => {
+  const source = await readFile(new URL("../src/components/auth/ForgotPasswordForm.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /event\.currentTarget\.reset\s*\(/);
+  assert.doesNotMatch(source, /\.reset\s*\(/);
+  assert.match(source, /value=\{email\}/);
+  assert.match(source, /useRef\(new SubmissionGate\(\)\)/);
+  const signInSource = await readFile(new URL("../src/components/auth/SignInForm.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(signInSource, /minLength|maxLength/);
+});

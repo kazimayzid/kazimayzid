@@ -115,3 +115,10 @@ At audit time the repository used Vite and the build was blocked by a missing Ro
 - Responsive browser checks covered 1440, 1280, 768, and 375 CSS pixel widths; navigation and section anchors were exercised at mobile size. Webpack build, typecheck, lint and production preview results are recorded in `FRONTEND_MIGRATION_COMPLETION.md`.
 - Removed Flowbite, Framer Motion, GSAP and react-scroll after confirming there were no application imports or setup. This removed the two production advisory paths and redundant animation/scroll dependencies; AOS, OGL, Marquee and Typewriter are the libraries actually in use.
 - Backend, CMS, database, admin, contact submission, CV hosting and deployment remain deferred.
+
+## Phase 3 implementation record — 2026-12-08
+
+- Added Prisma ORM 7.10.1, `@prisma/client` 7.10.1, `@prisma/adapter-neon` 7.10.1, Zod, and a server-only lazy database client. Generated client code is ignored and generated on install/build.
+- Added the normalized initial schema and `init_portfolio_database` migration for profile, social links, projects, services, skills, media, resumes, contact messages, and settings. Added a profile singleton check, optional proficiency range check, and partial unique index for a maximum of one active resume.
+- Added `.env.example`, typed lazy server/public environment validation, safe health-check script, Prisma commands, and backend configuration tests.
+- No Neon credentials were configured; no live connectivity test or migration application occurred. The public frontend remains static. Authentication, admin/CMS, contact handling, seeding, and Cloudflare deployment remain future phases.

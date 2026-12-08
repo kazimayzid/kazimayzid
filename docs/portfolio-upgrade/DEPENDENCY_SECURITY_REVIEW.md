@@ -50,3 +50,9 @@ The lockfile changed intentionally and was verified by fresh full and production
 ## Current risk
 
 At the time of this review, both full-tree and production-only npm audit reports contain zero advisories. Continue reviewing lockfile changes on future dependency updates; this is a point-in-time registry audit, not a guarantee against later advisories.
+
+## Phase 3 dependency update — 2026-12-08
+
+Adding Prisma CLI 7.10.1 introduced `effect@3.20.0` through `prisma` → `@prisma/config`; npm reported a high-severity ReDoS advisory affecting `effect` versions through 3.22.0. The advisory identifies `3.22.1` as the patched release ([GHSA-7589-6fvf-x4pw](https://github.com/advisories/GHSA-7589-6fvf-x4pw)). Because Prisma pins 3.20.0 and npm's automatic fix proposed changing Prisma major versions, the project applied an explicit same-major `effect@3.22.1` override rather than upgrading Prisma to the Prisma 8 prerelease or downgrading to Prisma 6. Prisma schema validation, client generation, tests, and production build then passed.
+
+Post-remediation `npm audit --json`: 0 vulnerabilities across the full dependency tree. `npm audit --omit=dev --json`: 0 vulnerabilities. No remaining advisories were reported at the time of this check.

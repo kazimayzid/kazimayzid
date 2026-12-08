@@ -25,9 +25,9 @@ The pre-migration audit found no Next.js/TypeScript dependency or application te
 | `lucide-react` | Retained | React icon render; icon-only links/buttons have accessible names. |
 | `flowbite`, `framer-motion`, `gsap` | Removed | No source import or runtime setup existed. Removing Flowbite also eliminated optional-peer Rollup/picomatch production advisory paths. |
 | ESLint packages | Retained | ESLint 9 flat config and existing hooks/refresh rules pass on the Next source tree; refresh preset is lint-only and is not a Vite runtime integration. |
-| Prisma + PostgreSQL driver | Add later | Must prove specific Cloudflare runtime connector; Workers do not provide ordinary raw TCP in default mode. Prisma provides Worker-specific choices; Neon+adapter combination is not yet verified. |
+| `prisma`, `@prisma/client`, `@prisma/adapter-neon` | Added at 7.10.1 | Prisma schema validates and client generates with Node 22.21.1. Neon adapter is documented for serverless/edge; no database credentials or Cloudflare deployment test exist. See Phase 3 docs. |
 | Better Auth + adapter | Add later | Next route handler and supported adapter setup; check exact package versions and cookie/session tests. |
-| Zod | Add later | Server-side schemas for contact/admin writes. |
+| Zod | Added at 4.6.7 | Used only for lazy typed server/public environment validation; contact/admin request schemas remain future work. |
 | Cloudinary SDK, Resend SDK | Optional later | Avoid if free-tier limitations or quota behavior fail requirements; secrets remain server-side. |
 
 ## Browser APIs and SSR audit
@@ -49,6 +49,13 @@ The pre-migration audit found no Next.js/TypeScript dependency or application te
 
 The following table records the actual treatment in the active Next import graph. Legacy Vite `src/App.jsx` is not imported by Next and remains unchanged for preservation.
 
+### Phase 3 database foundation record (2026-12-08)
+
+- Added Prisma 7.10.1, client and Neon adapter at 7.10.1, Zod, dotenv, server-only, and tsx. The selected Prisma 7 release is stable; Prisma 8 is currently a prerelease tag.
+- Schema validation and generated client generation pass on Node 22.21.1. `DATABASE_URL` is validated as a Neon pooled URL; `DIRECT_URL` is reserved for Prisma CLI operations.
+- Prisma CLI's `effect@3.20.0` dependency was affected by a high-severity ReDoS advisory. The advisory lists `3.22.1` as patched. An npm override to 3.22.1 was applied and Prisma validation/generation/tests were rerun.
+- The initial migration was generated and reviewed locally, but no database URL is configured; it has not been applied. Cloudflare Worker compatibility remains unverified.
+
 Next Client Components can still be prerendered to HTML on first load. Therefore adding `'use client'` alone does **not** make render-time access safe. Next guidance reserves browser APIs for client behavior and describes hydration of server-pre-rendered Client Components. [Next Server and Client Components](https://nextjs.org/docs/app/getting-started/server-and-client-components).
 
 | Source | Browser-only behavior | Required treatment |
@@ -66,4 +73,4 @@ No `import.meta.env` usage exists, so there is no environment variable rename. F
 
 ## Later-phase dependency changes
 
-Backend and deployment dependencies remain deferred: Prisma/client/driver adapter, Better Auth/adapter, Zod, and optional storage/email SDKs. Select exact versions and verify Cloudflare/runtime compatibility when those phases begin.
+Remaining backend/deployment dependencies are Better Auth/adapter and optional storage/email SDKs. Prisma, Neon adapter, and Zod are now installed for the foundation; live DB use and Cloudflare runtime compatibility remain unverified.

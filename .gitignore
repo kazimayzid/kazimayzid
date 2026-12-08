@@ -9,6 +9,7 @@ lerna-debug.log*
 
 node_modules
 .next
+/src/generated/prisma
 out
 .open-next
 *.tsbuildinfo
@@ -28,3 +29,4 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+.neon

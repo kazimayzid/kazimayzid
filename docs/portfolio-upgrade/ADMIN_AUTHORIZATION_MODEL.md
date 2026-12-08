@@ -1,0 +1,9 @@
+# Admin authorization model
+
+Only a current Neon Managed Auth session whose expiry is in the future can enter admin routes. The server requires a non-empty verified email, checks the Managed Auth ban flags, normalizes the email by trimming and lowercasing, and compares it for exact equality against the sole `NEON_ADMIN_EMAILS` entry. The app fails closed if that value is missing, invalid, whitespace-only, or contains more than one address.
+
+`src/server/admin-policy.ts` contains the policy evaluator; `src/server/admin.ts` retrieves the Neon session, provides the page redirect/not-found behavior, and is marked server-only. The admin layout and each admin page use the server guard. Every API route that reads or mutates private assets checks the guard independently. There are no Server Actions or other CV/content mutation handlers in the current codebase. The login page validates the resulting session with the protected session endpoint before redirecting.
+
+Unauthenticated API access returns a generic 401. Authenticated but unverified, expired, banned, or non-allowlisted sessions receive a generic 403 from APIs; protected pages return not-found for a signed-in but unauthorized visitor. A missing/invalid auth response fails closed. The browser never supplies an admin flag or controls the allowlist decision. Initial password and OTP routes resolve the sole owner address from server configuration; they never accept a target email from the browser and are disabled outside the verified development branch.
+
+The asset API constrains keys to the current user's prefix and fixes the private bucket server-side. POST and DELETE also require same-origin mutation headers. Add the same `getAdminAccess()` guard to every future Server Action and Route Handler; proxy redirects are only a navigation aid, never the authorization boundary.

@@ -1,6 +1,6 @@
 # Migration risk register
 
-Ratings reflect the current Phase 2 implementation state; historical findings are marked resolved where verified.
+Ratings reflect the current implementation through Phase 4B; historical findings are marked resolved where verified.
 
 | ID | Priority | Risk and evidence | Impact | Mitigation / verification |
 |---|---|---|---|---|
@@ -15,9 +15,12 @@ Ratings reflect the current Phase 2 implementation state; historical findings ar
 | R9 | RESOLVED | Confirmed public light-only direction is applied; theme toggle and dark token overrides are removed. | None known in current scope. | Light appearance reviewed at desktop and mobile. |
 | R10 | MEDIUM | Resume asset is absent and contact fields still have no submission behavior. | Visitors cannot download a CV or submit from the form. | Resume control is disabled with explanation; footer email/phone are actionable. Contact backend is explicitly deferred. |
 | R11 | LOW | Existing fixed project-section height and legacy `w-screen` sizing remain in several sections. | Future content edits could clip or overflow. | Checked 1440, 1280, 768 and 375 widths; repeat when project content changes. |
-| R12 | MEDIUM | No unit/integration test script or CI configuration exists. | Regressions require manual checks. | Current lint, typecheck, build, route and viewport checks are recorded; add automated suite before backend/data work. |
+| R12 | MEDIUM | A small backend foundation test suite exists, but no CI configuration or full application database integration suite is present. | Regressions in broader data workflows may escape local checks. | Phase 4B's seven foundation tests, lint, typecheck, build, DB health, migration catalog, Auth/JWKS and storage round trip are recorded. Add focused integration coverage with future CMS/contact/media work. |
 | R13 | RESOLVED | Root README now explains Next scripts and links to migration/security documentation; title/description/OG metadata are in root layout. | Onboarding and SEO could be misleading. | Keep docs in sync with later phases. |
 | R14 | RESOLVED | Initial npm audit advisories were traced to Flowbite production peers and transitive development tooling. Unused packages were removed and semver-compatible fixes were applied. | Vulnerable build/lint tools could affect developer machines/CI. | Final full and production-only `npm audit` both report zero vulnerabilities; see `DEPENDENCY_SECURITY_REVIEW.md`. |
+| R15 | RESOLVED FOR PHASE 4B | Neon Free project and usage were verified. Production had no public tables, Prisma history, Auth users/sessions, or storage objects. A separate development child branch was created, configured locally, and the existing migration was applied there. Production was rechecked and remains unmigrated. | An incorrect migration target could alter production. | Active `.env` targets development; production values are preserved in ignored `.env.production.local`. Prisma migration uses `DIRECT_URL`. Verify branch identity before future migrations; never run development migrations against production. See `DEVELOPMENT_BRANCH_SETUP.md` and `INITIAL_MIGRATION_VERIFICATION.md`. |
+| R16 | MEDIUM | Prisma 7.10.1 + Neon adapter is configured for the current Node runtime; Cloudflare Worker lifecycle/deployment compatibility is not tested. | Future Workers deployment may require a different client lifecycle or Next adapter configuration. | Run a minimal Worker deployment/read query test before adopting Cloudflare; do not treat the Neon adapter alone as proof of compatibility. |
+| R17 | HIGH | Admin Auth app checks are implemented, but no real owner account exists and shared OTP delivery/sign-in/logout have not been exercised. | Admin access may remain unavailable until account setup and a real session are verified. | Owner configures `NEON_ADMIN_EMAILS`, creates the user on development with Neon CLI, completes password/OTP setup, and runs the manual checks in `AUTH_SECURITY_TEST_REPORT.md`. Production remains untouched. |
 
 ## Stop conditions
 
@@ -25,4 +28,4 @@ Pause implementation and resolve when: intended repo/framework target is dispute
 
 ## Required test evidence by phase
 
-See [Migration plan](MIGRATION_PLAN.md) for gates. At minimum, run a clean install/build, SSR/hydration smoke tests, responsive visual checks, server authorization tests, migration against disposable DB, integration tests for DAL/contact/media, adapter deployment preview and quota failure tests. No test results are asserted by this planning document.
+See [Migration plan](MIGRATION_PLAN.md) for remaining gates. Phase 4B verified Prisma validation/generation, development migration status and catalog, pooled database health, Neon Auth/JWKS availability, private Object Storage round trip and cleanup, TypeScript, ESLint, build, and the foundation test suite. CMS authorization, contact/media workflows, deployment adapters, and quota-failure behavior remain future work.

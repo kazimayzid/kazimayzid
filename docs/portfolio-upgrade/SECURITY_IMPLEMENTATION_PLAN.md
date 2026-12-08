@@ -13,3 +13,9 @@ No authentication/backend exists to secure today. Apply these controls only as b
 9. **Operational controls:** HTTPS, security headers/CSP, dependency update review, backup/export plan, audit logs for admin changes, error reporting without PII/secrets. Verify hosting supports controls before launch.
 
 Threat model should be revisited once host, admin count, upload flow and public content format are decided.
+
+## Phase 5 implementation status
+
+Neon Managed Auth 0.8.2 is retained. `NEON_ADMIN_EMAILS` is normalized and exact-matched on the server; access requires an unexpired session, verified email, and no active ban. Admin pages and private asset APIs check authorization independently. The auth catch-all rejects `/sign-up/*`; on development, email/password sign-up is also disabled at provider configuration and OTP verification is required. See [authentication implementation](AUTHENTICATION_IMPLEMENTATION.md), [authorization model](ADMIN_AUTHORIZATION_MODEL.md), and [test report](AUTH_SECURITY_TEST_REPORT.md).
+
+No live owner account exists yet. Neon CLI direct account creation is documented as the supported bootstrap path; no app bootstrap secret or endpoint is active. Real login, email, and logout checks remain pending the owner's account setup.

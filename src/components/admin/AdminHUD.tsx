@@ -1,0 +1,81 @@
+"use client";
+
+import { useEffect, useId, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { Activity, Archive, Bell, BriefcaseBusiness, FileText, LayoutDashboard, Menu, MessageSquare, Settings, Sparkles, UserRound, Wrench, X } from "lucide-react";
+import AdminSignOut from "@/components/admin/AdminSignOut";
+
+export function HUDBackground({ children, className = "", corners = true }: { children: ReactNode; className?: string; corners?: boolean }) {
+  return <div className={`hud-root ${className}`}>{corners && <><div className="hud-corner hud-corner-left">MAYZID.DEV / CONTROL NODE</div><div className="hud-corner hud-corner-right">SECURE ADMIN ACCESS</div></>}{children}</div>;
+}
+
+export function HUDTelemetry() {
+  const [time, setTime] = useState("");
+  useEffect(() => {
+    const update = () => setTime(new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(new Date()));
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return <><div className="hud-telemetry hud-telemetry-left"><span className="hud-telemetry-dot" />MAYZID.DEV<br />ADMIN ACCESS NODE<br />AUTH: EMAIL + PASSWORD</div><div className="hud-telemetry hud-telemetry-right">SYSTEM TIME {time || "--:--:--"}<br />AUTH PROVIDER <b>NEON MANAGED AUTH</b><br />SERVER CHECK REQUIRED</div></>;
+}
+
+export function ArcReactor({ small = false, large = false }: { small?: boolean; large?: boolean }) {
+  const gradientId = `hud-reactor-${useId().replaceAll(":", "")}`;
+  return <div className={`hud-reactor${small ? " hud-reactor-small" : ""}${large ? " hud-reactor-large" : ""}`} aria-hidden="true">
+    <svg viewBox="0 0 200 200" role="presentation">
+      <defs><radialGradient id={gradientId}><stop offset="0" stopColor="#fff" /><stop offset=".35" stopColor="var(--hud-cyan)" stopOpacity=".7" /><stop offset="1" stopColor="var(--hud-cyan)" stopOpacity="0" /></radialGradient></defs>
+      <circle className="hud-reactor-glow" cx="100" cy="100" r="70" fill={`url(#${gradientId})`} opacity=".55" />
+      <g className="hud-ring hud-ring-one" fill="none" stroke="var(--hud-cyan)" strokeWidth="2"><circle cx="100" cy="100" r="94" strokeDasharray="2 6" opacity=".6" /><circle cx="100" cy="100" r="88" strokeDasharray="90 30 20 30" strokeWidth="3" /></g>
+      <g className="hud-ring hud-ring-two" fill="none" stroke="var(--hud-cyan)" strokeWidth="2"><circle cx="100" cy="100" r="72" strokeDasharray="40 12" opacity=".9" /><circle cx="100" cy="100" r="64" strokeDasharray="1 5" opacity=".7" /></g>
+      <g className="hud-ring hud-ring-three" fill="none" stroke="var(--hud-cyan)" strokeWidth="5"><path d="M100 38a62 62 0 0 1 53 31" /><path d="M162 100a62 62 0 0 1-31 53" /><path d="M100 162a62 62 0 0 1-53-31" /><path d="M38 100a62 62 0 0 1 31-53" /></g>
+      <polygon fill="none" stroke="var(--hud-cyan)" strokeWidth="2" opacity=".85" points="100,70 126,85 126,115 100,130 74,115 74,85" />
+      <circle className="hud-reactor-core" cx="100" cy="100" r="13" />
+    </svg>
+  </div>;
+}
+
+export function GlassHUDCard({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <section className={`hud-panel rounded-xl ${className}`}>{children}</section>;
+}
+
+export function StatusMessage({ children, tone = "info" }: { children: ReactNode; tone?: "info" | "error" | "success" }) {
+  const color = tone === "error" ? "#ff7a86" : tone === "success" ? "#6dffb3" : "#83d9eb";
+  return <p role={tone === "error" ? "alert" : "status"} aria-live={tone === "error" ? "assertive" : "polite"} style={{ color }} className="text-sm">{children}</p>;
+}
+
+const navigation = [
+  ["Overview", LayoutDashboard, "/admin/dashboard", true],
+  ["Projects", BriefcaseBusiness, "", false], ["Services", Wrench, "", false],
+  ["Skills", Sparkles, "", false], ["Blog", FileText, "", false], ["Resume", Archive, "", false],
+  ["Media Library", Archive, "/admin/assets", true], ["Contact Messages", MessageSquare, "", false],
+  ["Profile Settings", UserRound, "", false], ["Social Links", Activity, "", false], ["System Settings", Settings, "", false],
+] as const;
+
+export function DashboardSidebar({ open, close }: { open: boolean; close: () => void }) {
+  return <>
+    {open && <button aria-label="Close navigation" onClick={close} className="fixed inset-0 z-10 bg-black/60 lg:hidden" />}
+    <aside className="hud-sidebar" data-open={open} aria-label="Admin navigation">
+      <div className="mb-8 flex items-center gap-3"><ArcReactor small /><div><div className="hud-brand text-sm">MAYZID.DEV</div><div className="hud-muted mt-1 text-[10px] tracking-[.2em]">CONTROL SYSTEM</div></div><button className="ml-auto text-cyan-100 lg:hidden" aria-label="Close navigation" onClick={close}><X size={20} /></button></div>
+      <p className="hud-muted mb-2 px-2 text-[10px] font-bold tracking-[.2em]">COMMAND MENU</p>
+      <nav className="space-y-1">{navigation.map(([label, Icon, href, active]) => active
+        ? <Link key={label} href={href} aria-current={label === "Overview" ? "page" : undefined} onClick={close} className="hud-nav-link"><Icon size={17} />{label}</Link>
+        : <span key={label} aria-disabled="true" title="This module is not available yet" className="hud-nav-link cursor-default opacity-55"><Icon size={17} />{label}<span className="ml-auto text-[10px]">SOON</span></span>)}</nav>
+      <div className="hud-panel mt-auto rounded-lg p-3"><div className="flex items-center gap-2 text-xs"><span className="hud-live-dot" />AUTH NODE ONLINE</div><p className="hud-muted mt-1 text-xs">Neon Managed Auth</p></div>
+    </aside>
+  </>;
+}
+
+export function DashboardShell({ email, children }: { email: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return <div className="hud-root"><div className="hud-layout">
+    <DashboardSidebar open={open} close={() => setOpen(false)} />
+    <div className="hud-main">
+      <div className="hud-topbar">
+        <div className="flex items-center gap-3"><button className="hud-button hud-mobile-toggle min-h-10 p-2" aria-label={open ? "Close navigation" : "Open navigation"} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <X size={19} /> : <Menu size={19} />}</button><div><p className="hud-muted text-[10px] font-semibold tracking-[.22em]">ADVANCED CONTROL SYSTEM</p><h1 className="hud-display mt-1 text-base sm:text-lg">COMMAND CENTER</h1></div></div>
+        <div className="flex items-center gap-2 sm:gap-3"><div className="hidden items-center gap-2 text-xs sm:flex"><span className="hud-live-dot" />SESSION VERIFIED</div><button type="button" disabled aria-label="Notifications are not configured" title="Notifications are not configured" className="hud-panel grid h-10 w-10 place-items-center rounded-lg text-cyan-200 opacity-60"><Bell size={17} /></button><div className="hud-panel hidden max-w-[230px] items-center gap-2 rounded-lg px-3 py-2 text-xs sm:flex"><UserRound size={15} className="shrink-0 text-cyan-300" /><span className="truncate">{email}</span></div><AdminSignOut /></div>
+      </div>
+      {children}
+    </div>
+  </div></div>;
+}
