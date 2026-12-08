@@ -6,11 +6,11 @@ export default function ContactMe() {
       <Container>
         <div id="contact" data-aos="fade-up" className="py-[100px] md:w-full w-screen px-2 md:px-0 ">
           <div className="text-center">
-            <h1 className="font-inter font-extrabold text-[28px] md:text-[45px] text-headingColor">
+            <h2 className="font-inter font-extrabold text-[28px] md:text-[45px] text-headingColor">
               Get In Touch
-            </h1>
+            </h2>
             <span
-              className="text-gradient dark:text-gradient-white font-poppins font-semibold text-[14px] mb-[40px]"
+              className="text-gradient font-poppins font-semibold text-[14px] mb-[40px]"
             >
               Lets work together
             </span>
@@ -20,7 +20,7 @@ export default function ContactMe() {
               <input
                 type="text"
                 id="name"
-                className="block px-2.5 pb-2.5 pt-4 w-full text-sm text-detailsColor bg-transparent rounded-lg border-1 border-borderColor appearance-noneName  focus:outline-none focus:ring-0  peer"
+                className="block px-2.5 pb-2.5 pt-4 w-full text-sm text-detailsColor bg-transparent rounded-lg border-1 border-borderColor appearance-noneName focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 peer"
                 placeholder=" "
               />
               <label
@@ -34,7 +34,7 @@ export default function ContactMe() {
               <input
                 type="email"
                 id="email"
-                className="block px-2.5 pb-2.5 pt-4 w-full text-sm text-detailsColor bg-transparent rounded-lg border-1 border-borderColor appearance-none  focus:outline-none focus:ring-0  peer"
+                className="block px-2.5 pb-2.5 pt-4 w-full text-sm text-detailsColor bg-transparent rounded-lg border-1 border-borderColor appearance-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 peer"
                 placeholder=" "
               />
               <label
@@ -54,7 +54,7 @@ export default function ContactMe() {
               <textarea
                 id="message"
                 rows="4"
-                className="block p-2.5 w-full text-sm text-detailsColor bg-bg rounded-lg border border-borderColor dark:placeholder-gray-400 focus:outline-none"
+                className="block p-2.5 w-full text-sm text-detailsColor bg-bg rounded-lg border border-borderColor focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                 placeholder="Write your message here..."
               ></textarea>
             </div>

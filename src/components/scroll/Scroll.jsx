@@ -18,7 +18,6 @@ import nodejs from "../../assets/nodejs.svg";
 import expressjs from "../../assets/express-js.svg";
 import mongodb from "../../assets/mongodb.png";
 import { useEffect, useState } from "react";
-import { useTheme } from "../theme/theme-context";
 
 const logos = [
   { icon: figma, title: "Figma" },
@@ -38,8 +37,7 @@ const logos = [
 ];
 
 export default function Scroll() {
-  const { dark } = useTheme();
-  const gradient = dark ? "#1A1A1A" : "#E0E8F6";
+  const gradient = "#E0E8F6";
 
   const [gradientWidth, setGradientWidth] = useState(400);
 
@@ -62,9 +60,9 @@ export default function Scroll() {
       <Container>
         <div data-aos="fade-up" className="w-full">
           <div className="text-center mb-20">
-            <h1 className="font-inter font-extrabold text-[28px] md:text-[45px] text-headingColor">
+            <h2 className="font-inter font-extrabold text-[28px] md:text-[45px] text-headingColor">
               My Skills
-            </h1>
+            </h2>
           </div>
           <Marquee
             gradientWidth={gradientWidth}
@@ -80,7 +78,7 @@ export default function Scroll() {
               >
                 <img
                   src={item.icon.src}
-                  alt="tech logo"
+                  alt={item.title}
                   className="mx-4 h-16 w-auto group-hover:scale-115 transition-transform duration-300"
                 />
                 <p className="font-poppins text-detailsColor text-[12px] border-[1px] border-borderColor px-2 rounded-full group-hover:bg-bghover group-hover:text-bg">

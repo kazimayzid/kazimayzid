@@ -15,7 +15,7 @@ export default function Footer() {
   ];
 
   return (
-    <footer className="bg-white dark:bg-[var(--color-bg)] border-t-[0.5px] border-[var(--color-borderColor)] py-6 ">
+    <footer className="bg-white border-t-[0.5px] border-[var(--color-borderColor)] py-6 ">
       <Container>
         <div
           data-aos="fade-up"
@@ -37,22 +37,23 @@ export default function Footer() {
                     rel="noopener noreferrer"
                     className="text-headingColor hover:text-bg border-[1px] border-hoverColor p-2 rounded-full hover:bg-bghover duration-300"
                   >
-                    <Icon size={20} />
+                  <Icon size={20} aria-hidden="true" />
+                  <span className="sr-only">{item.icon === Github ? "GitHub profile" : "LinkedIn profile"}</span>
                   </a>
                 );
               })}
             </div>
             <div className="mt-2 flex flex-col justify-center items-center md:items-start">
               <div className="flex items-center gap-x-2">
-                <img src={whatsApp.src} alt="#" className="w-[25px] h-[25px]" />
+                <img src={whatsApp.src} alt="" aria-hidden="true" className="w-[25px] h-[25px]" />
                 <p className="font-inter font-normal text-[16px] text-headingColor">
-                  01314033280
+                  <a href="tel:+8801314033280" className="focus-visible:outline-2">01314033280</a>
                 </p>
               </div>
               <div className="flex items-center gap-x-2">
-                <img src={gmail.src} alt="#" className="w-[20px] h-[20px]" />
+                <img src={gmail.src} alt="" aria-hidden="true" className="w-[20px] h-[20px]" />
                 <p className="font-inter font-normal text-[16px] text-headingColor">
-                  kazimayzid.dev@gmail.com
+                  <a href="mailto:kazimayzid.dev@gmail.com" className="focus-visible:outline-2">kazimayzid.dev@gmail.com</a>
                 </p>
               </div>
             </div>

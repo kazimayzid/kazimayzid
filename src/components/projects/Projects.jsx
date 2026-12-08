@@ -7,9 +7,7 @@ import innovate from "../../assets/innovate.png";
 import petroil from "../../assets/petroil.png";
 import finsweet from "../../assets/finsweet.png";
 import { Github, Link } from "lucide-react";
-import { useTheme } from "../theme/theme-context";
 export default function Projects() {
-  const { dark } = useTheme();
   const projects = [
     {
       title: "A chatting application",
@@ -67,19 +65,15 @@ export default function Projects() {
         <div className="absolute inset-0 z-10 bg-transparent">
           <Container>
             <div className="text-center w-screen md:w-full ">
-              <h1 className="font-inter font-extrabold text-[28px] md:text-[45px] text-headingColor">
+              <h2 className="font-inter font-extrabold text-[28px] md:text-[45px] text-headingColor">
                 Projects
-              </h1>
-              <span
-                className={`${
-                  dark ? "text-gradient-white" : "text-gradient"
-                } font-poppins font-semibold text-[14px] mb-[40px]`}
-              >
+              </h2>
+              <span className="text-gradient font-poppins font-semibold text-[14px] mb-[40px]">
                 Some of my Work
               </span>
             </div>
             {projects.map((item, i) => (
-              <div
+              <article
                 data-aos={item.animation}
                 key={i}
                 className="md:flex gap-x-[50px] mt-15 items-center justify-center "
@@ -89,36 +83,36 @@ export default function Projects() {
                     className="w-screen md:w-full h-full object-cover rounded-xl object-center 
                transform transition duration-300 hover:scale-105 "
                     src={item.img.src}
-                    alt="#"
+                    alt={`${item.title} project preview`}
                   />
                 </div>
                 <div className= "w-screen md:w-[65%] text-center md:text-start md:px-0 px-1">
-                  <h1 className="font-inter font-bold text-navtext text-[30px]">
+                  <h3 className="font-inter font-bold text-navtext text-[30px]">
                     {item.title}
-                  </h1>
+                  </h3>
                   <p className="font-poppins font-normal text-detailsColor mt-5">
                     {item.desc}
                   </p>
                   <div className="mt-5 md:flex gap-x-7 items-center ">
                     <div className="md:mb-0 mb-4 flex items-center justify-center md:justify-start gap-x-3 ">
-                      <a href={item.livelink}>
-                        <Link className="text-navtext hover:text-headingColor duration-300 cursor-pointer" />
+                      <a href={item.livelink} target="_blank" rel="noopener noreferrer" aria-label={`Open ${item.title} live project in a new tab`}>
+                        <Link aria-hidden="true" className="text-navtext hover:text-headingColor duration-300 cursor-pointer" />
                       </a>
-                      <a href={item.gitlink}>
-                        <Github className="text-navtext hover:text-headingColor duration-300 cursor-pointer" />
+                      <a href={item.gitlink} target="_blank" rel="noopener noreferrer" aria-label={`View ${item.title} source on GitHub in a new tab`}>
+                        <Github aria-hidden="true" className="text-navtext hover:text-headingColor duration-300 cursor-pointer" />
                       </a>
                     </div>
 
                     <div className="flex flex-wrap gap-y-2 gap-x-2 md:w-full w-screen justify-center md:justify-start">
-                      {item.tags.map((item) => (
-                        <span className="font-poppins font-normal text-[14px] text-navtext border-[1px] border-borderColor px-4 py-0.5 hover:bg-bghover cursor-pointer hover:text-bg duration-300 rounded-full">
-                          {item}
+                      {item.tags.map((tag, tagIndex) => (
+                        <span key={`${item.title}-${tag}-${tagIndex}`} className="font-poppins font-normal text-[14px] text-navtext border-[1px] border-borderColor px-4 py-0.5 hover:bg-bghover cursor-pointer hover:text-bg duration-300 rounded-full">
+                          {tag}
                         </span>
                       ))}
                     </div>
                   </div>
                 </div>
-              </div>
+              </article>
             ))}
           </Container>
         </div>

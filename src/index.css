@@ -2,8 +2,6 @@
 
 @import "tailwindcss";
 
-@custom-variant dark (&:where(.dark, .dark *));
-
 @theme {
   --font-poppins: "Poppins", sans-serif;
   --font-inter: "Inter", sans-serif;
@@ -16,18 +14,6 @@
   --color-bghover: #484e53;
 }
 
-@layer theme {
-  .dark {
-    --color-navtext: #c1c1c1;
-    --color-bg: #1a1a1a;
-    --color-dark-bg: #ffffff;
-    --color-borderColor: rgba(79, 194, 247, 0.5);
-    --color-hoverColor: rgba(79, 194, 247, 0.5);
-    --color-headingColor: #ffffff;
-    --color-detailsColor: #e1e1e1;
-    --color-bghover: #4fc3f7;
-  }
-}
 .text-gradient {
   @apply bg-gradient-to-r from-[#4FC3F7] to-[#484E53] bg-clip-text text-transparent;
 }
@@ -50,4 +36,25 @@
 
 .animate-borderPulse {
   animation: borderPulse 1.5s ease-in-out infinite;
+}
+
+html {
+  color-scheme: light;
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  [data-aos] {
+    opacity: 1 !important;
+    transform: none !important;
+  }
 }

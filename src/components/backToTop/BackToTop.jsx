@@ -29,15 +29,18 @@ export default function BackToTop() {
     <>
       {isVisible && (
         <Container>
-          <span
+          <button
+            type="button"
             onClick={scrollToTop}
-            className="w-[50px] h-[50px] rounded-full border-[1px] border-borderColor fixed bottom-5 md:bottom-[80px] right-2 md:right-[200px] flex justify-center items-center-safe cursor-pointer hover:bg-hoverColor group"
+            aria-label="Back to top"
+            className="w-[50px] h-[50px] rounded-full border-[1px] border-borderColor fixed bottom-5 md:bottom-[80px] right-2 md:right-[200px] flex justify-center items-center-safe cursor-pointer hover:bg-hoverColor group focus-visible:outline-2 focus-visible:outline-offset-4"
           >
             <ChevronUp
               size={40}
+              aria-hidden="true"
               className="text-headingColor group-hover:text-bg"
             />
-          </span>
+          </button>
         </Container>
       )}
     </>

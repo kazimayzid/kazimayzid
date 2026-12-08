@@ -103,6 +103,7 @@ const Particles = ({
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     const renderer = new Renderer({ depth: false, alpha: true });
     const gl = renderer.gl;
@@ -128,7 +129,7 @@ const Particles = ({
       mouseRef.current = { x, y };
     };
 
-    if (moveParticlesOnHover) {
+    if (moveParticlesOnHover && !prefersReducedMotion) {
       container.addEventListener('mousemove', handleMouseMove);
     }
 
@@ -180,7 +181,9 @@ const Particles = ({
     let elapsed = 0;
 
     const update = t => {
-      animationFrameId = requestAnimationFrame(update);
+      if (!prefersReducedMotion) {
+        animationFrameId = requestAnimationFrame(update);
+      }
       const delta = t - lastTime;
       lastTime = t;
       elapsed += delta * speed;
@@ -204,11 +207,15 @@ const Particles = ({
       renderer.render({ scene: particles, camera });
     };
 
-    animationFrameId = requestAnimationFrame(update);
+    if (prefersReducedMotion) {
+      renderer.render({ scene: particles, camera });
+    } else {
+      animationFrameId = requestAnimationFrame(update);
+    }
 
     return () => {
       window.removeEventListener('resize', resize);
-      if (moveParticlesOnHover) {
+      if (moveParticlesOnHover && !prefersReducedMotion) {
         container.removeEventListener('mousemove', handleMouseMove);
       }
       cancelAnimationFrame(animationFrameId);
