@@ -1,5 +1,7 @@
 # Existing project audit
 
+This is the historical pre-migration baseline audit, not a description of the current runtime. Phases 1 and 2 migrated the public route to Next.js; see [frontend migration completion](FRONTEND_MIGRATION_COMPLETION.md) and [dependency security review](DEPENDENCY_SECURITY_REVIEW.md).
+
 **Audit date:** 2026-12-08. **Scope:** repository source/configuration review and existing audit artifacts; no source or hosting changes.
 
 ## Executive finding

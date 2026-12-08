@@ -4,9 +4,9 @@
 
 Before Phase 1, `package.json` declared React/React DOM `^19.1.1`, Vite `^7.1.2`, Tailwind CSS and Vite plugin `^4.1.13`, AOS `^2.3.4`, Flowbite `^3.1.2`, Framer Motion `^12.23.12`, GSAP `^3.13.0`, lucide-react `^0.544.0`, OGL `^1.0.11`, react-fast-marquee `^1.6.5`, react-scroll `^1.9.3`, react-simple-typewriter `^5.0.1`. ESLint 9.33 and React Vite plugin 5 were dev dependencies.
 
-Phase 1 is implemented with Next.js `16.5.1`, React/React DOM `19.1.1`, TypeScript `5.9.3`, Tailwind CSS `4.x`, and `@tailwindcss/postcss` `4.x`. The installed package manifest and lockfile are authoritative for exact ranges/resolved versions. Vite and its React/Tailwind plugins are removed from direct dependencies. Other UI/animation packages were retained.
+The App Router is implemented with Next.js `16.5.1`, React/React DOM `19.1.1`, TypeScript `5.9.3`, Tailwind CSS `4.1.13`, and `@tailwindcss/postcss` `4.3.5`. Vite and its React/Tailwind plugins are removed from direct dependencies. Flowbite, Framer Motion, GSAP and react-scroll were also removed after confirming no application imports or setup; active animation dependencies are AOS, OGL, react-fast-marquee and react-simple-typewriter.
 
-No Next.js/TypeScript dependency, React Router, `import.meta.env`, dynamic import/lazy route, global provider/context, data-fetching library, backend client, environment example, tests, or deployment adapter was found. `react-scroll` is section navigation, not React Router.
+The pre-migration audit found no Next.js/TypeScript dependency or application test suite. The current app has no React Router, `import.meta.env`, data-fetching library, backend client, or deployment adapter. Native anchors now handle section navigation.
 
 ## Disposition by dependency
 
@@ -17,16 +17,14 @@ No Next.js/TypeScript dependency, React Router, `import.meta.env`, dynamic impor
 | `typescript`, `@types/node` | Added | TypeScript config supports gradual migration while JSX remains in use. |
 | `vite`, `@vitejs/plugin-react`, `@tailwindcss/vite` | Removed from direct dependencies | Vite bootstrap is inactive; Next uses its own runtime. Legacy Vite files are preserved but not imported by Next. |
 | `tailwindcss`, `@tailwindcss/postcss` | Retained / added | Tailwind v4 runs through the PostCSS plugin and existing CSS tokens remain. |
-| `aos` | Conditional retain | DOM mutation/observer library; initialize in narrow client component after mount; verify cleanup/StrictMode behavior and server imports. Alternative: IntersectionObserver/CSS only if compatibility proven issue. |
-| `ogl` | Conditional retain | WebGL/browser API in `Particles`; isolate/dynamic client load; inspect server import/build and worker browser support. Disable gracefully without WebGL. |
-| `react-fast-marquee` | Conditional retain | Client animation dependency; wrap in client component and verify SSR output/hydration. |
-| `react-simple-typewriter` | Conditional retain | Client state/timers; keep in client island. |
-| `react-scroll` | Conditional retain | Existing section navigation only. Keep if IDs and behavior work in Next; otherwise native anchor links avoid unnecessary dependency. |
-| `lucide-react` | Retain | React icon render; use accessible names on icon-only links/buttons. |
-| `flowbite`, `framer-motion`, `gsap` | Investigate then potentially remove | No direct source import found. Check full diffs/lockfile and intended usage before pruning. |
-| ESLint packages | Reconfigure/retain as compatible | Existing flat ESLint config is Vite-oriented; add Next rules/config as needed, do not replace blindly. |
-| Next.js | Added | Version `16.5.1`; Cloudflare adapter/deployment configuration is not part of Phase 1. |
-| TypeScript | Added | Version `5.9.3`; existing components remain mostly `.jsx`. |
+| `aos` | Retained | Initialized in a narrow client effect. Reduced-motion CSS disables entrance transforms/transitions. |
+| `ogl` | Retained | WebGL/browser APIs run in client effect; animation loop is skipped when reduced motion is requested. Production build passed. |
+| `react-fast-marquee` | Retained | Skills marquee remains in a client component and CSS motion respects reduced-motion preference. |
+| `react-simple-typewriter` | Retained | Banner typewriter runs in a client component; static text replaces animation for reduced-motion preference. |
+| `react-scroll` | Removed | Replaced by native `#section` anchors; no remaining source import. |
+| `lucide-react` | Retained | React icon render; icon-only links/buttons have accessible names. |
+| `flowbite`, `framer-motion`, `gsap` | Removed | No source import or runtime setup existed. Removing Flowbite also eliminated optional-peer Rollup/picomatch production advisory paths. |
+| ESLint packages | Retained | ESLint 9 flat config and existing hooks/refresh rules pass on the Next source tree; refresh preset is lint-only and is not a Vite runtime integration. |
 | Prisma + PostgreSQL driver | Add later | Must prove specific Cloudflare runtime connector; Workers do not provide ordinary raw TCP in default mode. Prisma provides Worker-specific choices; Neon+adapter combination is not yet verified. |
 | Better Auth + adapter | Add later | Next route handler and supported adapter setup; check exact package versions and cookie/session tests. |
 | Zod | Add later | Server-side schemas for contact/admin writes. |
@@ -40,8 +38,14 @@ No Next.js/TypeScript dependency, React Router, `import.meta.env`, dynamic impor
 - `npm run build -- --webpack` passed and prerendered `/` and `/_not-found`.
 - Default `npm run build` (Turbopack) did not complete in this environment: it raised `EPERM` while creating a subprocess/binding a port during CSS processing. The Webpack build is the successful production compilation result.
 - Production HTTP smoke check returned 200, confirmed the page title, all six section anchors (`banner`, `about`, `skills`, `projects`, `services`, `contact`), and navigation labels. All 12 emitted Next image assets returned 200 after URL handling was corrected to use imported asset `.src` values.
-- Mobile browser review at 390×844 verified navigation open/close, anchor scrolling, theme toggle, and header fit.
+- Phase 1 browser review at 390×844 verified navigation open/close, anchor scrolling, the then-existing theme toggle, and header fit. Phase 2 subsequently removed the toggle per the confirmed light-only public design.
 - `npm install` reported 9 vulnerabilities (2 moderate, 6 high, 1 critical). Registry access failed during a follow-up audit query, so no audit remediation was applied as part of this phase.
+
+### Phase 2 security and frontend record (2026-12-08)
+
+- Online `npm audit --json` succeeded. Before cleanup it reported 9 package advisories; Flowbite introduced two production advisory paths. Flowbite, Framer Motion, GSAP and react-scroll were removed only after confirming no application imports/setup.
+- After those removals, 7 advisories remained in development tooling. A dry-run preview confirmed semver-compatible fixes; `npm audit fix --ignore-scripts` (without `--force`) updated eight transitive packages. The final full audit and production-only audit both report 0 vulnerabilities.
+- `npm ls --depth=0` verifies the installed direct dependency tree. Exact before/after versions and package paths are in `DEPENDENCY_SECURITY_REVIEW.md`.
 
 The following table records the actual treatment in the active Next import graph. Legacy Vite `src/App.jsx` is not imported by Next and remains unchanged for preservation.
 
@@ -49,13 +53,13 @@ Next Client Components can still be prerendered to HTML on first load. Therefore
 
 | Source | Browser-only behavior | Required treatment |
 |---|---|---|
-| `src/App.jsx` (legacy) | localStorage, document mutation, AOS, title | Not imported in Next. Active Next theme provider starts deterministically and reads/writes theme in effects; AOS has a client initializer; metadata is in root layout. |
+| `src/App.jsx` (legacy) | localStorage, document mutation, AOS, title | Not imported in Next. Public theme localStorage state and title mutation were removed from the active app; AOS has a client initializer and metadata is in root layout. |
 | `About.jsx` | Previously set document title | Title effect removed; root layout metadata owns the document title. [Metadata API](https://nextjs.org/docs/app/api-reference/functions/generate-metadata). |
 | `Scroll.jsx` | Marquee and viewport sizing | Client component; uses deterministic initial width and updates after mount; resize listener is cleaned up. |
 | `Particles.jsx` | OGL/WebGL, window resize, mouse events, RAF | Isolated in a client component and verified by production build. |
 | `BackToTop.jsx` | Window scroll listener/scrollTo | Client component with listener cleanup, initial visibility check, and semantic button. |
 | `main.jsx:6` | `document.getElementById` and `createRoot` | Vite bootstrap is replaced by Next-managed `app/layout`/`page`; not ported. |
-| `index.css` | Global Tailwind/font imports | Import stylesheet in root App Router layout. Verify Tailwind v4 integration; Next’s App Router imports global CSS at root layout. [CSS styling](https://nextjs.org/learn/dashboard-app/css-styling). |
+| `index.css` | Global Tailwind/font imports and theme tokens | Imported in root layout; Tailwind v4 PostCSS build passes. Public dark tokens were removed per the light-only design. [CSS styling](https://nextjs.org/learn/dashboard-app/css-styling). |
 | Asset imports | Vite had transformed imported image modules | Next static imports produce module objects; URL usages now read `.src`. HTTP smoke check verified all 12 emitted image assets. |
 
 No `import.meta.env` usage exists, so there is no environment variable rename. Future server secrets should be unprefixed and server-only; only deliberate public values may use `NEXT_PUBLIC_`.

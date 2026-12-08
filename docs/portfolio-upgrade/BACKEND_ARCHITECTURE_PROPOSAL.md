@@ -2,7 +2,7 @@
 
 ## Recommendation
 
-The requested backend cannot be added as Next.js Server Components/Actions inside the current app without first adopting Next.js: this repository is Vite + React and has no Next runtime. Recommended target is a **careful migration of the existing components into Next.js App Router**, then data and CMS additions. This is a framework-level decision with build/deployment consequences and should be its own first implementation phase. Keep current visual components, assets, section IDs and working motion; adapt browser-only pieces (`localStorage`, `window`, OGL, AOS) behind client components as needed.
+The public frontend has now been migrated to Next.js App Router. This proposal describes later backend/CMS work only. Keep current visual components, assets, section IDs and working motion; adapt any new browser-only behavior behind client components.
 
 ## Logical layers
 
@@ -26,7 +26,7 @@ Keep all secrets/database access server-only. Prefer Server Components for publi
 
 ## Proposed stack and compatibility notes
 
-- **Next.js App Router:** proposed, not installed. Decide Node/deployment compatibility before porting client effects.
+- **Next.js App Router:** implemented at version 16.5.1. Decide Node/deployment compatibility before selecting an adapter or adding backend runtime code.
 - **PostgreSQL + Prisma:** relational portfolio/CMS content fits structured relations. Cloudflare Workers deployment needs the OpenNext adapter/runtime constraints and a verified Prisma driver path; test a minimal vertical slice first.
 - **Better Auth:** possible for one/few admin users; route handler integration and Prisma adapter documented by vendor. Keep authorization checks in each server action/route and page data function; route redirects are not the security boundary.
 - **Zod:** validate all untrusted form/admin inputs server-side.

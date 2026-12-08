@@ -1,6 +1,6 @@
 # Frontend/backend mapping
 
-This maps the actual Vite frontend and suggests an eventual seam for backend data. It does not prescribe rewriting existing components.
+This maps the original public frontend content to potential backend data needs. The public UI has since migrated to Next.js; backend connections below remain proposals. It does not prescribe rewriting existing components.
 
 | Existing page/component | Existing implementation | Dynamic content required | Proposed backend connection |
 |---|---|---|---|
@@ -14,7 +14,7 @@ This maps the actual Vite frontend and suggests an eventual seam for backend dat
 | Project detail/blog/experience/education | Not present | New content and routes | Add when CMS scope confirmed; use slug lookup and published-only reads |
 | Admin | Not present | All CRUD/media/settings/message workflows | Separate protected route group/layout; server-authorized mutations |
 
-If choosing Next.js, use App Router and migrate existing React components incrementally, preserving `src/assets` and visual behavior; no current SEO-friendly detail URLs are being changed because none exist. If keeping Vite, a separate API service would be required, but the brief forbids Express and requires Next.js backend, so this would not meet that constraint. Recommended direction is a controlled conversion of the existing UI into Next App Router while preserving it as the visual base—not generating a fresh starter or discarding components.
+The public frontend has since migrated incrementally to Next.js App Router, preserving current `src/assets`, section anchors and component order. No existing SEO-friendly detail URLs were changed because none existed. This document maps potential later backend responsibilities; database and CMS work remain proposals.
 
 ## New public routes proposed
 

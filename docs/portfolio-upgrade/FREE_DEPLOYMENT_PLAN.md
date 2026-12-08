@@ -4,7 +4,7 @@ This is a conditional deployment plan, not a hosting change. Current production 
 
 ## Compatibility status
 
-- **Current repo to OpenNext:** NOT APPLICABLE; no Next dependency/app yet.
+- **Current repo to OpenNext:** Next.js 16.5.1 App Router is present. Adapter build/runtime compatibility and deployment have not been tested or configured.
 - **OpenNext Next versions:** its docs state all Next 16 minor/patch versions and the latest minor of Next 15; Next 14 is no longer supported. Exact adapter `next` peer dependency must be checked at version selection. OpenNext expects Next Node runtime, not Edge runtime. [OpenNext Cloudflare](https://opennext.js.org/cloudflare).
 - **Cloudflare default recommendation:** Cloudflare docs currently recommend vinext as the default Next.js-on-Workers path and describe vinext as beta; existing projects can still use OpenNext, and automatic configuration continues using OpenNext in some flows. Since this project requires OpenNext, follow its official manual guide and test it rather than switching adapters implicitly. [Cloudflare Next.js guide](https://developers.cloudflare.com/workers/framework-guides/web-apps/nextjs/), [automatic configuration](https://developers.cloudflare.com/workers/framework-guides/automatic-configuration/).
 - **Runtime limits:** Cloudflare Workers Free documentation lists 100,000 requests/day and 10 ms CPU per invocation. Dynamic rendering, DB access, admin uploads and email must be benchmarked and tested under actual runtime; quota/CPU failures must not lose contact records or corrupt CMS state. [Limits](https://developers.cloudflare.com/workers/platform/limits/).

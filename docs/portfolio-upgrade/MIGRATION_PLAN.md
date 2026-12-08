@@ -1,12 +1,12 @@
 # Vite to Next.js migration plan
 
-**Planning only.** This plan targets the checked-out Vite + React portfolio and the requested future Next.js full-stack system. It does not create or modify app files.
+This document began as a migration plan. Phase 1 and Phase 2 implementation records below supersede its original Vite-only baseline; backend and deployment work remain proposals.
 
 ## Recommendation
 
 Convert the current repository in place, incrementally, to Next.js App Router. Treat the framework transition as a distinct milestone before CMS/backend work. Retain `src/components/**`, `src/ui/Particles.jsx`, `src/assets/**`, `src/index.css`, visual composition, section IDs and existing animations where compatible. Do not generate a replacement app over the current repository.
 
-The public app can use Server Components for content reads and static composition, with small Client Component islands for navigation state, theme, AOS/typewriter/marquee, back-to-top and WebGL animation. Admin pages should use a separate route-group layout and server-side auth. Once the public migration is stable, add a server-only DAL, Prisma/PostgreSQL, Better Auth, Zod, CMS, uploads and contact handling.
+The public app uses Server Components for static composition, with small Client Component islands for navigation state, AOS/typewriter/marquee, back-to-top and WebGL animation. The public theme is light-only. Admin pages and backend remain future phases.
 
 ## Proposed structure
 
@@ -92,16 +92,26 @@ Only after separate hosting approval and a tested compatibility spike, deploy th
 
 **Gate:** production-like preview, runtime compatibility, DB connectivity, auth cookies, upload and email limits, rollback/backup exercise, documented quota exhaustion.
 
-## Current baseline and critical blockers
+## Historical pre-migration baseline (2026-12-08)
 
-This is not currently a Next project; exact Next.js, TypeScript, Prisma or Node `engines` versions do not exist. Existing `npm run build` fails in the current installed dependencies because Rollup's Linux native optional package is missing. Establish a reproducible baseline before the migration. No production host or Git remote was verified.
+At audit time the repository used Vite and the build was blocked by a missing Rollup Linux optional package. The current implementation state is recorded below. No production host or Git remote was verified.
 
 ## Phase 1 implementation record — 2026-12-08
 
 - Added Next.js **16.5.1** App Router under `src/app/`; retained React/React DOM **19.1.1** and observed Node **22.21.1**. Added TypeScript **5.9.3**, `@types/node`, Tailwind v4 PostCSS integration, Next config, root metadata/layout, and `.env.example` (no Phase 1 environment variables are needed).
-- `src/app/page.tsx` preserves `/`, existing section order and anchors. Static sections (`About`, `Services`, `ContactMe`, `Footer`) remain server-rendered; navigation, typewriter, theme, marquee, project canvas and back-to-top remain client-side. Added narrow Theme and AOS helpers.
+- `src/app/page.tsx` preserves `/`, existing section order and anchors. Static sections (`About`, `Services`, `ContactMe`, `Footer`) remain server-rendered; navigation, typewriter, marquee, project canvas and back-to-top remain client-side. A narrow AOS helper handles animation initialization.
 - Imported images now use Next static asset `.src` URLs. Removed Vite build dependencies and scripts; old Vite entry/config files are preserved but inactive. No backend, database, admin, email or upload work was started.
 - Fixed the render-time `window.innerWidth` read, removed the conflicting About title effect in favor of Metadata API, added cleanup to the back-to-top listener, made the mobile menu a named button, and changed its fixed header to full available width.
-- Checks: `npm run lint` and `npm run typecheck` pass. `npm run build -- --webpack` passes and prerenders `/` and `/_not-found`. Default `npm run build` (Turbopack) fails in this environment with a subprocess port-bind `EPERM` while processing CSS; Webpack build succeeds. Production HTTP smoke check returned 200, all six section IDs were present, and all 12 emitted image assets returned 200. Browser check at 390×844 exercised mobile menu, section scroll, and theme toggle. No automated test suite exists.
-- npm install reported 9 dependency advisories (2 moderate, 6 high, 1 critical); an audit detail request could not reach the registry. No automatic fixes were applied.
+- Checks at Phase 1: `npm run lint`, `npm run typecheck`, and `npm run build -- --webpack` passed. Default Turbopack build encountered environment `EPERM`; the later Phase 2 record includes its retry findings. HTTP smoke check returned 200, all six section IDs were present, and all 12 emitted image assets returned 200. No automated test suite exists.
+- Phase 1's npm install reported 9 advisories; Phase 2's network-enabled audit and verified-unused dependency removals are recorded in `DEPENDENCY_SECURITY_REVIEW.md`.
 - `src/App.jsx`, `src/main.jsx`, `vite.config.js`, and root `index.html` remain as inactive legacy files and are not imported by App Router. Do not use the old Vite entry/scripts going forward.
+
+## Phase 2 implementation record — 2026-12-08
+
+- Audited the original tracked Vite composition against the active Next route. The only original public page is `/`; its six section anchors and all major sections/assets remain in the same order.
+- Applied the confirmed light-only public theme: removed the public toggle and obsolete ThemeProvider/localStorage state. Preserved the existing light palette and background assets.
+- Converted section links to native anchors for keyboard access. Made social/project links descriptive, added image alt text, fixed heading hierarchy, semantic back-to-top button and visible focus styles. Resume download remains unavailable because no CV asset exists; it is now explicitly disabled. Contact form submission remains unimplemented as required by phase boundary.
+- Added Open Graph metadata, favicon metadata, and reduced-motion behavior for CSS/AOS, the banner typewriter, and OGL particles. Browser APIs remain inside client effects/event handlers; static content remains server rendered.
+- Responsive browser checks covered 1440, 1280, 768, and 375 CSS pixel widths; navigation and section anchors were exercised at mobile size. Webpack build, typecheck, lint and production preview results are recorded in `FRONTEND_MIGRATION_COMPLETION.md`.
+- Removed Flowbite, Framer Motion, GSAP and react-scroll after confirming there were no application imports or setup. This removed the two production advisory paths and redundant animation/scroll dependencies; AOS, OGL, Marquee and Typewriter are the libraries actually in use.
+- Backend, CMS, database, admin, contact submission, CV hosting and deployment remain deferred.
