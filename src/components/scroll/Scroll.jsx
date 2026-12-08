@@ -1,3 +1,5 @@
+"use client";
+
 import Container from "../container/Container";
 import Marquee from "react-fast-marquee";
 
@@ -16,6 +18,7 @@ import nodejs from "../../assets/nodejs.svg";
 import expressjs from "../../assets/express-js.svg";
 import mongodb from "../../assets/mongodb.png";
 import { useEffect, useState } from "react";
+import { useTheme } from "../theme/theme-context";
 
 const logos = [
   { icon: figma, title: "Figma" },
@@ -34,12 +37,11 @@ const logos = [
   { icon: mongodb, title: "Mongodb" },
 ];
 
-export default function Scroll({ dark }) {
+export default function Scroll() {
+  const { dark } = useTheme();
   const gradient = dark ? "#1A1A1A" : "#E0E8F6";
 
-  const [gradientWidth, setGradientWidth] = useState(
-    window.innerWidth < 640 ? 20 : 400
-  );
+  const [gradientWidth, setGradientWidth] = useState(400);
 
   useEffect(() => {
     const handleResize = () => {
@@ -77,7 +79,7 @@ export default function Scroll({ dark }) {
                 className="flex flex-col items-center gap-y-4 will-change-transform py-5 group"
               >
                 <img
-                  src={item.icon}
+                  src={item.icon.src}
                   alt="tech logo"
                   className="mx-4 h-16 w-auto group-hover:scale-115 transition-transform duration-300"
                 />

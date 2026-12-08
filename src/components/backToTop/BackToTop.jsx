@@ -1,3 +1,5 @@
+"use client";
+
 import { ChevronUp } from "lucide-react";
 import Container from "../container/Container";
 import { useEffect, useState } from "react";
@@ -14,6 +16,8 @@ export default function BackToTop() {
       }
     };
     window.addEventListener("scroll", topButton);
+    topButton();
+    return () => window.removeEventListener("scroll", topButton);
   }, []);
   const scrollToTop = () => {
     window.scrollTo({

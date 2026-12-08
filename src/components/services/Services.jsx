@@ -3,7 +3,7 @@ import frontend from "../../assets/frontEnd.png";
 import webDev from "../../assets/web-development.png";
 import backEnd from "../../assets/backend.png";
 import dataBase from "../../assets/database.png";
-export default function Services({ dark }) {
+export default function Services() {
   const serviceData = [
     {
       img: webDev,
@@ -47,9 +47,7 @@ export default function Services({ dark }) {
               What I do
             </h1>
             <span
-              className={`${
-                dark ? "text-gradient-white" : "text-gradient"
-              } font-poppins font-semibold text-[14px] mb-[40px]`}
+              className="text-gradient dark:text-gradient-white font-poppins font-semibold text-[14px] mb-[40px]"
             >
               My Services
             </span>
@@ -66,7 +64,7 @@ export default function Services({ dark }) {
               >
                 <div className="relative z-10 flex flex-col items-center">
                   <img
-                    src={item.img}
+                    src={item.img.src}
                     alt={item.heading}
                     className=" mb-5 group-hover:scale-115 duration-300"
                   />

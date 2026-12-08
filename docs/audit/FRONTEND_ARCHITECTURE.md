@@ -1,0 +1,7 @@
+# Frontend architecture
+
+`src/main.jsx` mounts `App` in React StrictMode. `App` is the composition root, holding the single `dark` state. It adds/removes `.dark` on `<html>`, persists to localStorage, initializes AOS and sets the title. `About` separately changes the title to “About”, with no restoration; this is likely inconsistent for a one-page site.
+
+The page order is Navbar, Banner, About, Skills, Projects, Services, Contact, Footer, BackToTop. Navigation uses `react-scroll` targets matching section IDs. Shared `Container` provides a max-width wrapper. Styling is mostly utility classes via Tailwind 4 and custom CSS variables. There is no router, global state library, context provider, design-system package or data-fetch layer. Local state is limited to theme, mobile menu, banner typing gate, skill marquee sizing and back-to-top visibility.
+
+Responsive styling uses Tailwind breakpoints, with separate desktop/mobile nav. AOS attributes animate sections; OGL draws particles behind projects; Google Fonts load remotely. No SSR is configured, and direct `window`/`localStorage` use assumes a browser. Potential concerns: fixed-height project section may clip/leave space across content/device sizes; continuous canvas animation has no reduced-motion mode; `w-screen` nested inside centered containers can cause horizontal overflow; no visual/browser test was performed. Accessibility gaps are listed in `FEATURE_AUDIT.md`.

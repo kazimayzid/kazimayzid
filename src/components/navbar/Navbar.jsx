@@ -1,10 +1,14 @@
+"use client";
+
 import Container from "../container/Container";
 import { Menu, Moon, Sun, X } from "lucide-react";
 import logo from "../../assets/logo.png";
 import { Link } from "react-scroll";
 import { useState } from "react";
 import { Github, Linkedin } from "lucide-react";
-export default function Navbar({ dark, setDark }) {
+import { useTheme } from "../theme/theme-context";
+export default function Navbar() {
+  const { dark, setDark } = useTheme();
   const [show, setShow] = useState(false);
   const navLinks = ["About", "Projects", "Services", "Skills"];
 
@@ -26,7 +30,7 @@ export default function Navbar({ dark, setDark }) {
           <div className="flex justify-between items-center py-4">
             <div className="flex-shrink-0">
               <a href="#">
-                <img src={logo} alt="Logo" className="w-[180px] h-auto" />
+                <img src={logo.src} alt="Logo" className="w-[180px] h-auto" />
               </a>
             </div>
 
@@ -72,11 +76,11 @@ export default function Navbar({ dark, setDark }) {
           </div>
         </Container>
       </header>
-      <div className="md:hidden py-4 px-1 fixed w-screen md:w-full top-0 z-50 bg-bg  shadow-md transition-colors duration-300">
+      <div className="md:hidden py-4 px-1 fixed w-full top-0 z-50 bg-bg shadow-md transition-colors duration-300">
         <div className="flex justify-between items-center">
           <div className="flex-shrink-0">
             <a href="#">
-              <img src={logo} alt="Logo" className="w-[120px] h-auto" />
+              <img src={logo.src} alt="Logo" className="w-[120px] h-auto" />
             </a>
           </div>
           <div className=" flex items-center gap-x-2">
@@ -92,15 +96,15 @@ export default function Navbar({ dark, setDark }) {
                 <Moon size={20} className="text-blue-500" />
               )}
             </button>
-            {show ? (
-              <X size={35} onClick={() => setShow(!show)} className="text-headingColor" />
-            ) : (
-              <Menu
-              size={35}
-                onClick={() => setShow(!show)}
-                className="text-headingColor"
-              />
-            )}
+            <button
+              type="button"
+              aria-label={show ? "Close navigation" : "Open navigation"}
+              aria-expanded={show}
+              onClick={() => setShow(!show)}
+              className="text-headingColor"
+            >
+              {show ? <X size={35} /> : <Menu size={35} />}
+            </button>
           </div>
         </div>
       </div>

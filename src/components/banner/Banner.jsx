@@ -1,11 +1,15 @@
+"use client";
+
 import Container from "../container/Container";
 import bg from "../../assets/bannerbg.png";
 import bg1 from "../../assets/bannerbg1.png";
 import pic from "../../assets/mayzidpic.jpg";
 import { Typewriter } from "react-simple-typewriter";
 import { useEffect, useState } from "react";
+import { useTheme } from "../theme/theme-context";
 
-export default function Banner({ dark }) {
+export default function Banner() {
+  const { dark } = useTheme();
   const [showTypewriter, setShowTypewriter] = useState(false);
 
   useEffect(() => {
@@ -18,10 +22,10 @@ export default function Banner({ dark }) {
           id="banner"
           data-aos="fade-up"
           className="mt-14 md:mt-18 w-screen md:w-full  bg-center  bg-no-repeat pt-[40px] md:pt-[137px] flex flex-col justify-center items-center pb-[105px] object-center px-4"
-          style={{ backgroundImage: `url(${dark ? bg1 : bg})` }}
+          style={{ backgroundImage: `url(${dark ? bg1.src : bg.src})` }}
         >
           <img
-            src={pic}
+            src={pic.src}
             alt="#img"
             className="w-[222px] h-[222px] rounded-full bg-fuchsia-600 object-cover"
           />

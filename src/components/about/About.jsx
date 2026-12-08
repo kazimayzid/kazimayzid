@@ -1,10 +1,6 @@
-import { useEffect } from "react";
 import Container from "../container/Container";
 
-export default function About({dark}) {
-   useEffect(() => {
-    document.title = "About";
-  }, []);
+export default function About() {
   return (
     <>
       <Container>
@@ -16,7 +12,7 @@ export default function About({dark}) {
           <h1 className="font-inter font-extrabold text-[28px] md:text-[45px] text-headingColor">
             About Me
           </h1>
-          <p className={`${dark ? "text-gradient-white" : "text-gradient"} font-poppins font-semibold text-[14px] mb-[40px]`}>
+          <p className="text-gradient dark:text-gradient-white font-poppins font-semibold text-[14px] mb-[40px]">
             Get to know me
           </p>
           <div className="flex flex-col justify-center items-center">

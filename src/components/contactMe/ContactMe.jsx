@@ -1,6 +1,6 @@
 import Container from "../container/Container";
 
-export default function ContactMe({ dark }) {
+export default function ContactMe() {
   return (
     <>
       <Container>
@@ -10,9 +10,7 @@ export default function ContactMe({ dark }) {
               Get In Touch
             </h1>
             <span
-              className={`${
-                dark ? "text-gradient-white" : "text-gradient"
-              } font-poppins font-semibold text-[14px] mb-[40px]`}
+              className="text-gradient dark:text-gradient-white font-poppins font-semibold text-[14px] mb-[40px]"
             >
               Lets work together
             </span>
@@ -26,7 +24,7 @@ export default function ContactMe({ dark }) {
                 placeholder=" "
               />
               <label
-                for="name"
+                htmlFor="name"
                 className="absolute text-sm text-headingColor duration-300 transform -translate-y-4 scale-75 top-2 z-10 origin-[0] bg-bg px-2 peer-focus:px-2 peer-focus:text-headingColor peer-placeholder-shown:left-6 peer-placeholder-shown:scale-100 peer-placeholder-shown:-translate-y-1/2 peer-placeholder-shown:top-1/2 peer-focus:top-2 peer-focus:scale-75 peer-focus:-translate-y-4 rtl:peer-focus:translate-x-1/4 rtl:peer-focus:left-auto start-1"
               >
                 Name
@@ -40,7 +38,7 @@ export default function ContactMe({ dark }) {
                 placeholder=" "
               />
               <label
-                for="email"
+                htmlFor="email"
                 className="absolute text-sm text-headingColor duration-300 transform -translate-y-4 scale-75 top-2 z-10 peer-placeholder-shown:left-6 md:peer-placeholder-shown:left-5 origin-[0] bg-bg px-2 peer-focus:px-2 peer-focus:text-headingColor peer-placeholder-shown:scale-100 peer-placeholder-shown:-translate-y-1/2 peer-placeholder-shown:top-1/2 peer-focus:top-2 peer-focus:scale-75 peer-focus:-translate-y-4 rtl:peer-focus:translate-x-1/4 rtl:peer-focus:left-auto start-1"
               >
                 Email
@@ -48,7 +46,7 @@ export default function ContactMe({ dark }) {
             </div>
             <div className=" w-screen md:w-[400px] mt-5 md:px-0 px-5">
               <label
-                for="message"
+                htmlFor="message"
                 className="block mb-2 text-[14px] font-medium text-headingColor font-poppins"
               >
                 Your message

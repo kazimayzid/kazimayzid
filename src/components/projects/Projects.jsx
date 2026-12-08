@@ -1,3 +1,5 @@
+"use client";
+
 import Particles from "../../ui/Particles";
 import Container from "../container/Container";
 import chatApp from "../../assets/chattingApp.png";
@@ -5,7 +7,9 @@ import innovate from "../../assets/innovate.png";
 import petroil from "../../assets/petroil.png";
 import finsweet from "../../assets/finsweet.png";
 import { Github, Link } from "lucide-react";
-export default function Projects({ dark }) {
+import { useTheme } from "../theme/theme-context";
+export default function Projects() {
+  const { dark } = useTheme();
   const projects = [
     {
       title: "A chatting application",
@@ -84,7 +88,7 @@ export default function Projects({ dark }) {
                   <img
                     className="w-screen md:w-full h-full object-cover rounded-xl object-center 
                transform transition duration-300 hover:scale-105 "
-                    src={item.img}
+                    src={item.img.src}
                     alt="#"
                   />
                 </div>
