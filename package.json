@@ -18,10 +18,12 @@
     "db:migrate:deploy": "prisma migrate deploy",
     "db:health": "node --conditions=react-server --import tsx scripts/db-health-check.ts",
     "storage:health": "node --conditions=react-server --import tsx scripts/neon-object-storage-health-check.ts",
+    "projects:import-legacy": "node --conditions=react-server --import tsx scripts/import-legacy-projects.ts",
     "test": "node --conditions=react-server --import tsx --test-reporter=spec tests/backend.test.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1186.0",
+    "@base-ui/react": "^1.9.0",
     "@neon/auth": "^0.8.2",
     "@neon/config": "^1.14.18",
     "@neon/env": "^2.1.21",
@@ -30,6 +32,7 @@
     "aos": "^2.3.4",
     "dotenv": "^18.0.10",
     "lucide-react": "^0.544.0",
+    "motion": "^15.0.2",
     "next": "16.5.1",
     "ogl": "^1.0.11",
     "react": "^19.1.1",

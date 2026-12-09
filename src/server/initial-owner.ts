@@ -2,6 +2,7 @@ import "server-only";
 
 import { getDb } from "@/server/db";
 import { getSingleAdminEmail } from "@/server/admin-policy";
+export { isSameOriginMutation as isSameOriginRequest } from "@/server/request-security";
 
 export type InitialOwnerState = { verified: boolean; hasPasswordCredential: boolean };
 
@@ -24,10 +25,4 @@ export async function readInitialOwnerState(email: string): Promise<InitialOwner
   `;
   if (rows.length !== 1) return null;
   return { verified: rows[0].verified, hasPasswordCredential: rows[0].credential };
-}
-
-export function isSameOriginRequest(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  const fetchSite = request.headers.get("sec-fetch-site");
-  return origin === new URL(request.url).origin && (fetchSite === null || fetchSite === "same-origin");
 }

@@ -1,11 +1,28 @@
 "use client";
 
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Activity, Archive, Bell, BriefcaseBusiness, FileText, LayoutDashboard, Menu, MessageSquare, Settings, Sparkles, UserRound, Wrench, X } from "lucide-react";
 import AdminSignOut from "@/components/admin/AdminSignOut";
 
-export function HUDBackground({ children, className = "", corners = true, state }: { children: ReactNode; className?: string; corners?: boolean; state?: "idle" | "scanning" | "denied" | "success" }) {
+export type AdminBackgroundState = "idle" | "scanning" | "denied" | "success";
+const AdminBackgroundContext = createContext<Dispatch<SetStateAction<AdminBackgroundState>> | null>(null);
+const ignoreBackgroundState: Dispatch<SetStateAction<AdminBackgroundState>> = () => undefined;
+
+export function useAdminBackgroundState() {
+  const setState = useContext(AdminBackgroundContext);
+  return setState ?? ignoreBackgroundState;
+}
+
+export function AdminVisualShell({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<AdminBackgroundState>("idle");
+  return <AdminBackgroundContext.Provider value={setState}>
+    <HUDBackground state={state} corners={false} className="hud-admin-background">{children}</HUDBackground>
+  </AdminBackgroundContext.Provider>;
+}
+
+export function HUDBackground({ children, className = "", corners = true, state }: { children: ReactNode; className?: string; corners?: boolean; state?: AdminBackgroundState }) {
   return <div className={`hud-root ${className}`} data-state={state}>
     <div className="hud-ambient" aria-hidden="true"><span className="hud-orb hud-orb-cyan" /><span className="hud-orb hud-orb-violet" /><span className="hud-orb hud-orb-amber" /></div>
     {corners && <><div className="hud-corner hud-corner-left">MAYZID.DEV / CONTROL NODE</div><div className="hud-corner hud-corner-right">SECURE ADMIN ACCESS</div></>}{children}
@@ -39,7 +56,7 @@ export function ArcReactor({ small = false, large = false }: { small?: boolean; 
 }
 
 export function GlassHUDCard({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <section className={`hud-panel rounded-2xl ${className}`}>{children}</section>;
+  return <section className={`hud-panel hud-panel-elevated hud-panel-interactive rounded-2xl ${className}`}>{children}</section>;
 }
 
 export function StatusMessage({ children, tone = "info" }: { children: ReactNode; tone?: "info" | "error" | "success" }) {
@@ -49,20 +66,21 @@ export function StatusMessage({ children, tone = "info" }: { children: ReactNode
 
 const navigation = [
   ["Overview", LayoutDashboard, "/admin/dashboard", true],
-  ["Projects", BriefcaseBusiness, "", false], ["Services", Wrench, "", false],
+  ["Projects", BriefcaseBusiness, "/admin/projects", true], ["Services", Wrench, "", false],
   ["Skills", Sparkles, "", false], ["Blog", FileText, "", false], ["Resume", Archive, "", false],
   ["Media Library", Archive, "/admin/assets", true], ["Contact Messages", MessageSquare, "", false],
   ["Profile Settings", UserRound, "", false], ["Social Links", Activity, "", false], ["System Settings", Settings, "", false],
 ] as const;
 
 export function DashboardSidebar({ open, close }: { open: boolean; close: () => void }) {
+  const pathname = usePathname();
   return <>
-    {open && <button aria-label="Close navigation" onClick={close} className="fixed inset-0 z-10 bg-black/60 lg:hidden" />}
+    {open && <button aria-label="Close navigation" onClick={close} className="hud-nav-scrim fixed inset-0 z-10 lg:hidden" />}
     <aside className="hud-sidebar" data-open={open} aria-label="Admin navigation">
       <div className="mb-8 flex items-center gap-3"><ArcReactor small /><div><div className="hud-brand text-sm">MAYZID.DEV</div><div className="hud-muted mt-1 text-[10px] tracking-[.2em]">CONTROL SYSTEM</div></div><button className="ml-auto text-cyan-100 lg:hidden" aria-label="Close navigation" onClick={close}><X size={20} /></button></div>
       <p className="hud-muted mb-2 px-2 text-[10px] font-bold tracking-[.2em]">COMMAND MENU</p>
       <nav className="space-y-1">{navigation.map(([label, Icon, href, active]) => active
-        ? <Link key={label} href={href} aria-current={label === "Overview" ? "page" : undefined} onClick={close} className="hud-nav-link"><Icon size={17} />{label}</Link>
+        ? <Link key={label} href={href} aria-current={pathname === href || (href === "/admin/projects" && pathname.startsWith("/admin/projects/")) ? "page" : undefined} onClick={close} className="hud-nav-link"><Icon size={17} />{label}</Link>
         : <span key={label} aria-disabled="true" title="This module is not available yet" className="hud-nav-link cursor-default opacity-55"><Icon size={17} />{label}<span className="ml-auto text-[10px]">SOON</span></span>)}</nav>
       <div className="hud-panel mt-auto rounded-lg p-3"><div className="flex items-center gap-2 text-xs"><span className="hud-live-dot" />AUTH NODE ONLINE</div><p className="hud-muted mt-1 text-xs">Neon Managed Auth</p></div>
     </aside>
@@ -71,14 +89,14 @@ export function DashboardSidebar({ open, close }: { open: boolean; close: () => 
 
 export function DashboardShell({ email, children }: { email: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  return <HUDBackground className="hud-dashboard" corners={false}><div className="hud-layout">
+  return <div className="hud-layout hud-dashboard">
     <DashboardSidebar open={open} close={() => setOpen(false)} />
-    <div className="hud-main">
+    <div className="hud-main hud-scrollbar">
       <div className="hud-topbar">
         <div className="flex items-center gap-3"><button className="hud-button hud-mobile-toggle min-h-10 p-2" aria-label={open ? "Close navigation" : "Open navigation"} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <X size={19} /> : <Menu size={19} />}</button><div><p className="hud-muted text-[10px] font-semibold tracking-[.22em]">ADVANCED CONTROL SYSTEM</p><h1 className="hud-display mt-1 text-base sm:text-lg">COMMAND CENTER</h1></div></div>
         <div className="flex items-center gap-2 sm:gap-3"><div className="hidden items-center gap-2 text-xs sm:flex"><span className="hud-live-dot" />SESSION VERIFIED</div><button type="button" disabled aria-label="Notifications are not configured" title="Notifications are not configured" className="hud-panel grid h-10 w-10 place-items-center rounded-lg text-cyan-200 opacity-60"><Bell size={17} /></button><div className="hud-panel hidden max-w-[230px] items-center gap-2 rounded-lg px-3 py-2 text-xs sm:flex"><UserRound size={15} className="shrink-0 text-cyan-300" /><span className="truncate">{email}</span></div><AdminSignOut /></div>
       </div>
       {children}
     </div>
-  </div></HUDBackground>;
+  </div>;
 }

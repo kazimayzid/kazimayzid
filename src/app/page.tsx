@@ -7,15 +7,19 @@ import Navbar from "../components/navbar/Navbar";
 import Projects from "../components/projects/Projects";
 import Scroll from "../components/scroll/Scroll";
 import Services from "../components/services/Services";
+import { getPublishedProjects } from "@/server/project-data";
 
-export default function HomePage() {
+export const dynamic = "force-dynamic";
+
+export default async function HomePage() {
+  const projects = await getPublishedProjects();
   return (
     <main className="bg-bg overflow-hidden">
       <Navbar />
       <Banner />
       <About />
       <Scroll />
-      <Projects />
+      <Projects projects={projects} />
       <Services />
       <ContactMe />
       <Footer />

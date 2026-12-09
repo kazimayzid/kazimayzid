@@ -1,7 +1,8 @@
 import "./hud.css";
+import { AdminVisualShell } from "@/components/admin/AdminHUD";
 
 export const dynamic = "force-dynamic";
 
 export default function AdminLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return children;
+  return <AdminVisualShell>{children}</AdminVisualShell>;
 }

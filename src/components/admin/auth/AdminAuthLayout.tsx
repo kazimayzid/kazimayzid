@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { ArcReactor, HUDBackground, HUDTelemetry } from "@/components/admin/AdminHUD";
+import { ArcReactor, HUDTelemetry, useAdminBackgroundState } from "@/components/admin/AdminHUD";
 
 export type AdminAuthPhase = "idle" | "scanning" | "denied" | "success";
 const AuthPhaseContext = createContext<(phase: AdminAuthPhase) => void>(() => undefined);
@@ -18,6 +18,12 @@ export function AuthPanelHeading({ title, description }: { title: string; descri
 export function AdminAuthLayout({ subtitle, children }: { subtitle: string; children: ReactNode }) {
   const [phase, setPhase] = useState<AdminAuthPhase>("idle");
   const [typedSubtitle, setTypedSubtitle] = useState("");
+  const setBackgroundState = useAdminBackgroundState();
+
+  useEffect(() => {
+    setBackgroundState(phase);
+    return () => setBackgroundState("idle");
+  }, [phase, setBackgroundState]);
 
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -33,7 +39,7 @@ export function AdminAuthLayout({ subtitle, children }: { subtitle: string; chil
     return () => window.clearInterval(timer);
   }, [subtitle]);
 
-  return <HUDBackground state={phase} corners={false} className="hud-login flex min-h-screen items-center justify-center px-4 py-12 sm:py-20">
+  return <div className="hud-auth-page hud-login relative z-[1] flex min-h-screen w-full items-center justify-center px-4 py-12 sm:py-20">
     <HUDTelemetry />
     <AuthPhaseContext.Provider value={setPhase}>
       <main className="hud-login-stage" data-state={phase}>
@@ -44,5 +50,5 @@ export function AdminAuthLayout({ subtitle, children }: { subtitle: string; chil
         <Footer />
       </main>
     </AuthPhaseContext.Provider>
-  </HUDBackground>;
+  </div>;
 }

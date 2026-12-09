@@ -3,6 +3,7 @@ import "server-only";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth/server";
 import { resolveAdminAccess as evaluateAdminAccess, type AdminSessionResult, type AdminUser } from "@/server/admin-policy";
+export { userAssetPrefix } from "@/server/storage-policy";
 export { getAdminEmails, normalizeEmail } from "@/server/admin-policy";
 
 export async function resolveAdminAccess(
@@ -23,9 +24,4 @@ export async function requireAdmin(): Promise<AdminUser> {
     notFound();
   }
   return access.user;
-}
-
-export function userAssetPrefix(userId: string): string {
-  const safeId = userId.replace(/[^a-zA-Z0-9_-]/g, "_");
-  return `admin/${safeId}/`;
 }

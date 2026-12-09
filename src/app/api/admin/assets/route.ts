@@ -5,7 +5,10 @@ import {
   PutObjectCommand,
 } from "@aws-sdk/client-s3";
 import { randomUUID } from "node:crypto";
+import { MediaProvider } from "@/generated/prisma/client";
 import { getAdminAccess, userAssetPrefix } from "@/server/admin";
+import { getDb } from "@/server/db";
+import { isSameOriginMutation } from "@/server/request-security";
 import { getStorageClient, NEON_UPLOADS_BUCKET } from "@/server/storage";
 
 export const runtime = "nodejs";
@@ -20,12 +23,6 @@ const allowedTypes = new Map([
 
 function safeStorageFailure() {
   return Response.json({ error: "Object Storage request failed." }, { status: 502 });
-}
-
-function sameOriginMutation(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  const fetchSite = request.headers.get("sec-fetch-site");
-  return origin === new URL(request.url).origin && (fetchSite === null || fetchSite === "same-origin");
 }
 
 export async function GET(request: Request) {
@@ -74,7 +71,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  if (!sameOriginMutation(request)) return Response.json({ error: "Request rejected." }, { status: 403 });
+  if (!isSameOriginMutation(request)) return Response.json({ error: "Request rejected." }, { status: 403 });
   const access = await getAdminAccess();
   if (!access.user) return access.response;
 
@@ -115,7 +112,7 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  if (!sameOriginMutation(request)) return Response.json({ error: "Request rejected." }, { status: 403 });
+  if (!isSameOriginMutation(request)) return Response.json({ error: "Request rejected." }, { status: 403 });
   const access = await getAdminAccess();
   if (!access.user) return access.response;
 
@@ -128,6 +125,33 @@ export async function DELETE(request: Request) {
 
   if (typeof key !== "string" || !key.startsWith(userAssetPrefix(access.user.id))) {
     return Response.json({ error: "Asset not found." }, { status: 404 });
+  }
+
+  try {
+    const db = getDb();
+    const media = await db.media.findFirst({ where: { storageKey: key }, select: { id: true, provider: true } });
+    if (media && media.provider !== MediaProvider.NEON) {
+      return Response.json({ error: "This file is associated with content and cannot be deleted from the media library." }, { status: 409 });
+    }
+    if (media) {
+      const removed = await db.media.deleteMany({
+        where: {
+          id: media.id,
+          provider: MediaProvider.NEON,
+          profileImage: { is: null },
+          projectCovers: { none: {} },
+          projectGalleryItems: { none: {} },
+          serviceCovers: { none: {} },
+          skillIcons: { none: {} },
+          resumes: { none: {} },
+        },
+      });
+      if (removed.count !== 1) {
+        return Response.json({ error: "This file is associated with content and cannot be deleted from the media library." }, { status: 409 });
+      }
+    }
+  } catch {
+    return Response.json({ error: "Object Storage request failed." }, { status: 502 });
   }
 
   try {

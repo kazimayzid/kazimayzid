@@ -65,7 +65,7 @@ export default function AssetManager({ email }: { email: string }) {
   }
 
   return (
-    <section className="hud-panel w-full rounded-2xl p-5 md:p-8">
+    <section className="hud-panel hud-panel-elevated w-full rounded-2xl p-5 md:p-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="hud-muted text-[10px] font-bold tracking-[.2em]">PRIVATE STORAGE</p>
@@ -78,7 +78,7 @@ export default function AssetManager({ email }: { email: string }) {
       <form onSubmit={upload} className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-end">
         <label className="flex-1 space-y-2 text-sm text-cyan-50">
           <span>Upload an image or PDF (max 10 MB)</span>
-          <input name="file" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" required className="block w-full text-sm file:mr-3 file:rounded-md file:border file:border-cyan-300/30 file:bg-cyan-950/50 file:px-3 file:py-2 file:text-cyan-100" />
+          <input name="file" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" required className="hud-file-control block w-full text-sm" />
         </label>
         <button disabled={pending} className="hud-button">
           {pending ? "UPLOADING…" : "UPLOAD PRIVATELY"}
@@ -87,9 +87,9 @@ export default function AssetManager({ email }: { email: string }) {
 
       {message && <p role="status" aria-live="polite" className="mt-4 text-sm text-cyan-100">{message}</p>}
 
-      <ul className="mt-8 divide-y divide-cyan-300/10">
+      <ul className="hud-asset-list mt-8">
         {assets.map((asset) => (
-          <li key={asset.key} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm text-cyan-50">
+          <li key={asset.key} className="hud-asset-row flex flex-wrap items-center justify-between gap-3 py-3 text-sm text-cyan-50">
             <span className="min-w-0 flex-1 break-all">{asset.key.split("/").at(-1)} <span className="hud-muted">({Math.ceil(asset.size / 1024)} KB)</span></span>
             <div className="flex gap-3">
               <a href={`/api/admin/assets?key=${encodeURIComponent(asset.key)}`} target="_blank" rel="noreferrer" className="text-cyan-200 underline">Open</a>

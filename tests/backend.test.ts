@@ -6,6 +6,9 @@ import { parseServerEnv } from "../src/lib/env";
 import { getDb } from "../src/server/db";
 import { getAdminEmails, getSingleAdminEmail, normalizeEmail, resolveAdminAccess } from "../src/server/admin-policy";
 import { rejectPublicSignup } from "../src/server/auth-routes";
+import { projectInputSchema, slugifyProjectTitle } from "../src/lib/projects/schema";
+import { detectProjectImageType } from "../src/server/project-media";
+import { isSameOriginMutation } from "../src/server/request-security";
 import { MAX_ADMIN_PASSWORD_LENGTH, MIN_ADMIN_PASSWORD_LENGTH, SubmissionGate, submitPasswordResetRequest, validateAdminPassword } from "../src/lib/auth/password-reset";
 
 test("server environment accepts pooled and optional direct PostgreSQL URLs", () => {
@@ -211,4 +214,202 @@ test("forgot password form uses controlled state without calling reset on a disp
   assert.match(source, /useRef\(new SubmissionGate\(\)\)/);
   const signInSource = await readFile(new URL("../src/components/auth/SignInForm.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(signInSource, /minLength|maxLength/);
+});
+
+test("project validation normalizes slugs, optional text, URLs, tags, and gallery references", () => {
+  assert.equal(slugifyProjectTitle("Crème Café / Portfolio"), "creme-cafe-portfolio");
+  const valid = projectInputSchema.safeParse({
+    title: "New Project",
+    slug: "New-Project",
+    shortDescription: "  A short summary  ",
+    fullDescription: "",
+    liveUrl: "https://example.com/project",
+    repositoryUrl: "",
+    tags: [" React ", "React", "Tailwind"],
+    featured: false,
+    status: "DRAFT",
+    sortOrder: 0,
+    coverMediaId: null,
+    galleryImages: [{ mediaId: "image-1", altText: "Preview" }],
+  });
+  assert.equal(valid.success, true);
+  if (valid.success) {
+    assert.equal(valid.data.slug, "new-project");
+    assert.equal(valid.data.shortDescription, "A short summary");
+    assert.equal(valid.data.fullDescription, null);
+    assert.deepEqual(valid.data.tags, ["React", "Tailwind"]);
+  }
+  assert.equal(projectInputSchema.safeParse({
+    title: "Unsafe URL",
+    slug: "unsafe-url",
+    liveUrl: "javascript:alert(1)",
+    repositoryUrl: "",
+    tags: [],
+    featured: false,
+    status: "DRAFT",
+    sortOrder: 0,
+    coverMediaId: null,
+    galleryImages: [],
+  }).success, false);
+  assert.equal(projectInputSchema.safeParse({
+    title: "Duplicate images",
+    slug: "duplicate-images",
+    liveUrl: "",
+    repositoryUrl: "",
+    tags: [],
+    featured: false,
+    status: "DRAFT",
+    sortOrder: 0,
+    coverMediaId: "image-1",
+    galleryImages: [{ mediaId: "image-1", altText: "Same image" }],
+  }).success, false);
+});
+
+test("project uploads verify JPEG, PNG, and WebP file signatures", () => {
+  assert.equal(detectProjectImageType(new Uint8Array([0xff, 0xd8, 0xff, 0x00])), "image/jpeg");
+  assert.equal(detectProjectImageType(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])), "image/png");
+  assert.equal(detectProjectImageType(new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50])), "image/webp");
+  assert.equal(detectProjectImageType(new Uint8Array([0x47, 0x49, 0x46, 0x38])), null);
+});
+
+test("same-origin mutation guard honors the browser-facing host behind a proxy", () => {
+  const request = new Request("http://next-internal/api/admin/projects", {
+    method: "POST",
+    headers: {
+      origin: "https://portfolio.example",
+      host: "next-internal",
+      "x-forwarded-host": "portfolio.example",
+      "x-forwarded-proto": "https",
+      "sec-fetch-site": "same-origin",
+    },
+  });
+  assert.equal(isSameOriginMutation(request), true);
+});
+
+test("same-origin mutation guard rejects mismatched origins and cross-site fetches", () => {
+  const makeRequest = (origin: string, fetchSite = "same-origin") => new Request("http://internal/api", {
+    method: "POST",
+    headers: { origin, host: "portfolio.example", "sec-fetch-site": fetchSite },
+  });
+  assert.equal(isSameOriginMutation(makeRequest("http://portfolio.example")), true);
+  assert.equal(isSameOriginMutation(makeRequest("https://attacker.example")), false);
+  assert.equal(isSameOriginMutation(makeRequest("http://portfolio.example", "cross-site")), false);
+});
+
+test("project filters and status controls use the shared Select primitive", async () => {
+  const [filterPage, projectForm, sharedSelect] = await Promise.all([
+    readFile(new URL("../src/app/admin/projects/page.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/admin/projects/ProjectForm.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/admin/ui/AdminSelect.tsx", import.meta.url), "utf8"),
+  ]);
+  assert.match(filterPage, /AdminSelect/);
+  assert.match(projectForm, /AdminSelect/);
+  assert.doesNotMatch(filterPage, /<select\b/i);
+  assert.doesNotMatch(projectForm, /<select\b/i);
+  assert.match(sharedSelect, /@base-ui\/react\/select/);
+  assert.match(sharedSelect, /Select\.Label/);
+});
+
+test("admin dialogs use Base UI focus primitives, Motion, and reduced-motion settings", async () => {
+  const [dialog, confirmation] = await Promise.all([
+    readFile(new URL("../src/components/admin/ui/AdminDialog.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/admin/ui/ConfirmationDialog.tsx", import.meta.url), "utf8"),
+  ]);
+  assert.match(dialog, /@base-ui\/react\/dialog/);
+  assert.match(dialog, /AnimatePresence/);
+  assert.match(dialog, /reducedMotion="user"/);
+  assert.match(dialog, /Dialog\.Title/);
+  assert.match(dialog, /Dialog\.Description/);
+  assert.match(confirmation, /successMessage/);
+  assert.match(confirmation, /role="alert"/);
+  assert.match(confirmation, /role="status"/);
+});
+
+test("project actions use the shared accessible menu and named delete confirmation", async () => {
+  const [actions, menu] = await Promise.all([
+    readFile(new URL("../src/components/admin/projects/ProjectRowActions.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/admin/ui/DropdownMenu.tsx", import.meta.url), "utf8"),
+  ]);
+  assert.match(actions, /DropdownMenu/);
+  assert.match(actions, /ConfirmationDialog/);
+  assert.match(actions, /Delete “\$\{title\}”\?/);
+  assert.match(menu, /@base-ui\/react\/menu/);
+  assert.match(menu, /Menu\.LinkItem/);
+});
+
+test("project table exposes every column in a keyboard-scrollable mobile region", async () => {
+  const list = await readFile(new URL("../src/components/admin/projects/ProjectList.tsx", import.meta.url), "utf8");
+  assert.match(list, /role="region"/);
+  assert.match(list, /tabIndex=\{0\}/);
+  assert.match(list, /overflow-x-auto/);
+  assert.match(list, /min-w-\[1120px\]/);
+  for (const column of ["STATUS", "FEATURED", "ORDER", "UPDATED", "ACTIONS"]) {
+    assert.match(list, new RegExp(column));
+  }
+});
+
+test("Admin portals define their HUD theme and share cross-browser scrollbars", async () => {
+  const [styles, dialog, menu, select] = await Promise.all([
+    readFile(new URL("../src/app/admin/hud.css", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/admin/ui/AdminDialog.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/admin/ui/DropdownMenu.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/admin/ui/AdminSelect.tsx", import.meta.url), "utf8"),
+  ]);
+  assert.match(styles, /\.admin-dialog-popup[\s\S]*--hud-text:\s*var\(--hud-glass-text\)/);
+  assert.match(styles, /\.hud-scrollbar\s*\{[^}]*scrollbar-width:\s*thin;[^}]*scrollbar-color:/);
+  assert.match(styles, /::-webkit-scrollbar-thumb:hover/);
+  assert.match(styles, /--hud-border-panel/);
+  assert.match(styles, /prefers-reduced-motion:\s*reduce/);
+  assert.match(dialog, /motion\/react/);
+  assert.match(dialog, /AnimatePresence/);
+  assert.match(dialog, /hud-scrollbar/);
+  assert.match(menu, /hud-scrollbar/);
+  assert.match(select, /hud-scrollbar/);
+});
+
+test("Admin layout owns one shared background across auth and dashboard routes", async () => {
+  const [layout, adminHud, authLayout, css] = await Promise.all([
+    readFile(new URL("../src/app/admin/layout.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/admin/AdminHUD.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/admin/auth/AdminAuthLayout.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/app/admin/hud.css", import.meta.url), "utf8"),
+  ]);
+  assert.match(layout, /<AdminVisualShell>/);
+  assert.match(adminHud, /<HUDBackground state=\{state\}[^>]*hud-admin-background/);
+  assert.doesNotMatch(adminHud.slice(adminHud.indexOf("export function DashboardShell")), /<HUDBackground/);
+  assert.doesNotMatch(authLayout, /<HUDBackground/);
+  assert.match(authLayout, /useAdminBackgroundState/);
+  assert.match(css, /\.hud-admin-background::before[\s\S]*animation: hud-grid-drift 12s linear infinite/);
+  assert.match(css, /--hud-background-glow:\s*rgba\(79,227,255,\.16\)/);
+});
+
+test("Admin dialog backdrop uses shared lower blur and opacity tokens", async () => {
+  const css = await readFile(new URL("../src/app/admin/hud.css", import.meta.url), "utf8");
+  assert.match(css, /--hud-dialog-backdrop-opacity:\s*\.42/);
+  assert.match(css, /--hud-dialog-backdrop-blur:\s*2px/);
+  assert.match(css, /--hud-dialog-surface:\s*rgba\(5,18,30,\.78\)/);
+  assert.match(css, /\.admin-dialog-backdrop[^}]*blur\(var\(--hud-dialog-backdrop-blur\)\)/);
+  assert.match(css, /\.admin-dialog-popup[^}]*backdrop-filter:\s*blur\(var\(--hud-dialog-backdrop-blur\)\)/);
+  assert.match(css, /background-color:\s*var\(--hud-dialog-surface\)/);
+});
+
+test("Admin modules reuse the transparent HUD surface and control variants", async () => {
+  const [css, projectsPage, adminHud, assets, select, menu] = await Promise.all([
+    readFile(new URL("../src/app/admin/hud.css", import.meta.url), "utf8"),
+    readFile(new URL("../src/app/admin/projects/page.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/admin/AdminHUD.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/admin/AssetManager.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/admin/ui/AdminSelect.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/admin/ui/DropdownMenu.tsx", import.meta.url), "utf8"),
+  ]);
+  for (const token of ["--hud-surface:", "--hud-surface-elevated:", "--hud-surface-interactive:", "--hud-surface-control:", "--hud-surface-popup:", "--hud-border-surface:", "--hud-glass-blur:", "--hud-shadow-surface:", "--hud-button-glass:"]) {
+    assert.match(css, new RegExp(token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  }
+  assert.match(projectsPage, /hud-button hud-button-primary/);
+  assert.match(adminHud, /hud-panel-elevated hud-panel-interactive/);
+  assert.match(assets, /hud-panel hud-panel-elevated/);
+  assert.match(select, /hud-surface-popup/);
+  assert.match(menu, /hud-surface-popup/);
+  assert.match(css, /\.hud-sidebar, \.hud-topbar \{ background-color: var\(--hud-surface-elevated\); \}/);
+  assert.doesNotMatch(css, /backdrop-filter: blur\(20px\)/);
 });

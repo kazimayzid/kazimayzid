@@ -1,54 +1,10 @@
-"use client";
-
 import Particles from "../../ui/Particles";
 import Container from "../container/Container";
-import chatApp from "../../assets/chattingApp.png";
-import innovate from "../../assets/innovate.png";
-import petroil from "../../assets/petroil.png";
-import finsweet from "../../assets/finsweet.png";
 import { Github, Link } from "lucide-react";
-export default function Projects() {
-  const projects = [
-    {
-      title: "A chatting application",
-      desc: "A chatting application with many features like send friend request, accept or reject friend request, make friends and also block your friends. You can create group, add friends to your group, remove member.",
-      gitlink: "https://github.com/kazimayzid/Chatting-app",
-      livelink: "https://chatting-app-nine-mu.vercel.app/",
-      img: chatApp,
-      tags: ["React", "Tailwind", "Firebase", "Redux", "Motion"],
-      animation: "fade-left"
-    },
-    {
-      title: "Innovate",
-      desc: "",
-      gitlink: "https://github.com/kazimayzid/innovate-by-react-",
-      livelink: "https://innovate-by-react.vercel.app/",
-      img: innovate,
-      tags: ["React", "Tailwind"],
-      animation: "fade-right"
-    },
-    {
-      title: "Petroil",
-      desc: "",
-      gitlink: "https://github.com/kazimayzid/Petroil-",
-      livelink: "https://petroil-tau.vercel.app/",
-      img: petroil,
-      tags: ["React", "Tailwind", "Redux"],
-      animation: "fade-left"
-    },
-    {
-      title: "Finsweet",
-      desc: "",
-      gitlink: "https://github.com/kazimayzid/finsweet",
-      livelink: "https://finsweet-ashen-sigma.vercel.app/",
-      img: finsweet,
-      tags: ["React", "Tailwind"],
-      animation: "fade-right"
-    },
-  ];
+export default function Projects({ projects }) {
   return (
     <>
-      <div id="projects" className="relative w-screen px-1 md:px-0 md:w-full h-[1850px] md:h-[1200px] mt-10 md:mt-[150px]" data-aos="fade-up">
+      <div id="projects" className="relative w-screen px-1 md:px-0 md:w-full min-h-[600px] mt-10 md:mt-[150px]" data-aos="fade-up">
         <div className="absolute inset-0 z-0 bg-transparent">
           <Particles
             particleColors={["#524453", "#54578585"]}
@@ -72,35 +28,34 @@ export default function Projects() {
                 Some of my Work
               </span>
             </div>
+            {projects.length === 0 && <p className="mt-12 text-center font-poppins text-detailsColor">No published projects are available yet.</p>}
             {projects.map((item, i) => (
               <article
-                data-aos={item.animation}
-                key={i}
+                data-aos={i % 2 === 0 ? "fade-left" : "fade-right"}
+                key={item.slug}
                 className="md:flex gap-x-[50px] mt-15 items-center justify-center "
               >
                 <div className="w-screen md:w-[35%] h-[200px] rounded-[10px] overflow-hidden cursor-pointer md:px-0 px-5">
-                  <img
-                    className="w-screen md:w-full h-full object-cover rounded-xl object-center 
-               transform transition duration-300 hover:scale-105 "
-                    src={item.img.src}
-                    alt={`${item.title} project preview`}
-                  />
+                  {item.imageUrl ? <img
+                      className="w-screen md:w-full h-full object-cover rounded-xl object-center transform transition duration-300 hover:scale-105"
+                      src={item.imageUrl}
+                      alt={`${item.title} project preview`}
+                      loading="lazy"
+                    /> : <div aria-label={`${item.title} project has no cover image`} className="grid h-full place-items-center rounded-xl border border-borderColor text-detailsColor">{item.title}</div>}
                 </div>
                 <div className= "w-screen md:w-[65%] text-center md:text-start md:px-0 px-1">
                   <h3 className="font-inter font-bold text-navtext text-[30px]">
                     {item.title}
                   </h3>
-                  <p className="font-poppins font-normal text-detailsColor mt-5">
-                    {item.desc}
-                  </p>
+                  {(item.shortDescription || item.fullDescription) && <p className="font-poppins font-normal text-detailsColor mt-5">{item.shortDescription || item.fullDescription}</p>}
                   <div className="mt-5 md:flex gap-x-7 items-center ">
                     <div className="md:mb-0 mb-4 flex items-center justify-center md:justify-start gap-x-3 ">
-                      <a href={item.livelink} target="_blank" rel="noopener noreferrer" aria-label={`Open ${item.title} live project in a new tab`}>
+                      {item.liveUrl && <a href={item.liveUrl} target="_blank" rel="noopener noreferrer" aria-label={`Open ${item.title} live project in a new tab`}>
                         <Link aria-hidden="true" className="text-navtext hover:text-headingColor duration-300 cursor-pointer" />
-                      </a>
-                      <a href={item.gitlink} target="_blank" rel="noopener noreferrer" aria-label={`View ${item.title} source on GitHub in a new tab`}>
+                      </a>}
+                      {item.repositoryUrl && <a href={item.repositoryUrl} target="_blank" rel="noopener noreferrer" aria-label={`View ${item.title} source repository in a new tab`}>
                         <Github aria-hidden="true" className="text-navtext hover:text-headingColor duration-300 cursor-pointer" />
-                      </a>
+                      </a>}
                     </div>
 
                     <div className="flex flex-wrap gap-y-2 gap-x-2 md:w-full w-screen justify-center md:justify-start">

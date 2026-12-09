@@ -1,0 +1,168 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
+import ProjectMediaManager, { type ProjectMediaSelection } from "@/components/admin/projects/ProjectMediaManager";
+import AdminSelect from "@/components/admin/ui/AdminSelect";
+import { slugifyProjectTitle } from "@/lib/projects/schema";
+
+type InitialProject = {
+  id: string;
+  title: string;
+  slug: string;
+  shortDescription: string | null;
+  fullDescription: string | null;
+  liveUrl: string | null;
+  repositoryUrl: string | null;
+  tags: string[];
+  featured: boolean;
+  status: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+  sortOrder: number;
+  updatedAt: string;
+  cover: ProjectMediaSelection | null;
+  galleryImages: ProjectMediaSelection[];
+};
+
+type Props = { project: InitialProject | null };
+
+export default function ProjectForm({ project }: Props) {
+  const router = useRouter();
+  const [title, setTitle] = useState(project?.title ?? "");
+  const [slug, setSlug] = useState(project?.slug ?? "");
+  const [slugEdited, setSlugEdited] = useState(Boolean(project));
+  const [shortDescription, setShortDescription] = useState(project?.shortDescription ?? "");
+  const [fullDescription, setFullDescription] = useState(project?.fullDescription ?? "");
+  const [liveUrl, setLiveUrl] = useState(project?.liveUrl ?? "");
+  const [repositoryUrl, setRepositoryUrl] = useState(project?.repositoryUrl ?? "");
+  const [tags, setTags] = useState(project?.tags.join(", ") ?? "");
+  const [featured, setFeatured] = useState(project?.featured ?? false);
+  const [status, setStatus] = useState(project?.status ?? "DRAFT");
+  const [sortOrder, setSortOrder] = useState(project?.sortOrder ?? 0);
+  const [cover, setCover] = useState<ProjectMediaSelection | null>(project?.cover ?? null);
+  const [gallery, setGallery] = useState<ProjectMediaSelection[]>(project?.galleryImages ?? []);
+  const [uploading, setUploading] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [success, setSuccess] = useState(false);
+  const [message, setMessage] = useState("");
+
+  function changeTitle(value: string) {
+    setTitle(value);
+    if (!slugEdited) setSlug(slugifyProjectTitle(value));
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending || uploading || success) return;
+    setPending(true);
+    setMessage("");
+    const body = {
+      title,
+      slug,
+      shortDescription,
+      fullDescription,
+      liveUrl,
+      repositoryUrl,
+      tags: tags.split(/[\n,]/).map((tag) => tag.trim()).filter(Boolean),
+      featured,
+      status,
+      sortOrder,
+      coverMediaId: cover?.mediaId ?? null,
+      galleryImages: gallery.map((image) => ({ mediaId: image.mediaId, altText: image.altText || title })),
+      ...(project ? { expectedUpdatedAt: project.updatedAt } : {}),
+    };
+
+    try {
+      const response = await fetch(project ? `/api/admin/projects/${encodeURIComponent(project.id)}` : "/api/admin/projects", {
+        method: project ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error ?? "Project could not be saved.");
+      setSuccess(true);
+      setMessage(project ? "Project saved successfully." : "Project created successfully.");
+      window.setTimeout(() => {
+        router.push("/admin/projects");
+        router.refresh();
+      }, 450);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Project could not be saved.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return <form onSubmit={(event) => void submit(event)} className="hud-panel space-y-7 rounded-2xl p-5 md:p-7">
+    <fieldset disabled={pending || uploading || success} className="space-y-7 disabled:opacity-80">
+      <section>
+        <h2 className="hud-display text-xs">PROJECT DETAILS</h2>
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          <label className="block text-xs text-cyan-50">Title <span aria-hidden="true">*</span>
+            <input className="hud-input mt-2" required maxLength={120} value={title} onChange={(event) => changeTitle(event.target.value)} />
+          </label>
+          <label className="block text-xs text-cyan-50">Slug <span aria-hidden="true">*</span>
+            <input className="hud-input mt-2" required maxLength={80} pattern="[a-z0-9]+(-[a-z0-9]+)*" value={slug} onChange={(event) => { setSlugEdited(true); setSlug(event.target.value.toLowerCase()); }} />
+            <button type="button" className="mt-2 text-cyan-200 underline" onClick={() => { setSlug(slugifyProjectTitle(title)); setSlugEdited(false); }}>Generate from title</button>
+          </label>
+          <label className="block text-xs text-cyan-50 md:col-span-2">Short description
+            <textarea className="hud-input mt-2 min-h-24 resize-y" maxLength={500} value={shortDescription} onChange={(event) => setShortDescription(event.target.value)} />
+          </label>
+          <label className="block text-xs text-cyan-50 md:col-span-2">Full description
+            <textarea className="hud-input mt-2 min-h-40 resize-y" maxLength={10_000} value={fullDescription} onChange={(event) => setFullDescription(event.target.value)} />
+          </label>
+        </div>
+      </section>
+
+      <section className="border-t hud-border-subtle pt-6">
+        <h2 className="hud-display text-xs">PROJECT LINKS & TECHNOLOGIES</h2>
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          <label className="block text-xs text-cyan-50">Live project URL
+            <input className="hud-input mt-2" type="url" maxLength={2048} value={liveUrl} onChange={(event) => setLiveUrl(event.target.value)} placeholder="https://example.com" />
+          </label>
+          <label className="block text-xs text-cyan-50">GitHub repository URL
+            <input className="hud-input mt-2" type="url" maxLength={2048} value={repositoryUrl} onChange={(event) => setRepositoryUrl(event.target.value)} placeholder="https://github.com/owner/repository" />
+          </label>
+          <label className="block text-xs text-cyan-50 md:col-span-2">Technologies / tech stack
+            <textarea className="hud-input mt-2 min-h-20 resize-y" value={tags} onChange={(event) => setTags(event.target.value)} placeholder="React, Tailwind CSS, Neon" />
+            <span className="hud-muted mt-1 block">Separate labels with commas or new lines.</span>
+          </label>
+        </div>
+      </section>
+
+      <section className="border-t hud-border-subtle pt-6">
+        <h2 className="hud-display text-xs">PROJECT IMAGES</h2>
+        <div className="mt-4"><ProjectMediaManager cover={cover} gallery={gallery} onCoverChange={setCover} onGalleryChange={setGallery} onPendingChange={setUploading} /></div>
+      </section>
+
+      <section className="border-t hud-border-subtle pt-6">
+        <h2 className="hud-display text-xs">PUBLISHING & DISPLAY</h2>
+        <div className="mt-4 grid gap-4 sm:grid-cols-3 sm:items-end">
+          <AdminSelect
+            label="Publication status"
+            value={status}
+            onValueChange={(value) => { if (value) setStatus(value as typeof status); }}
+            options={[
+              { value: "DRAFT", label: "Draft" },
+              { value: "PUBLISHED", label: "Published" },
+              { value: "ARCHIVED", label: "Archived" },
+            ]}
+          />
+          <label className="block text-xs text-cyan-50">Display order
+            <input className="hud-input mt-2" type="number" min={0} max={1_000_000} step={1} value={sortOrder} onChange={(event) => setSortOrder(Number(event.target.value))} />
+          </label>
+          <label className="flex min-h-12 items-center gap-3 text-sm text-cyan-50">
+            <input type="checkbox" checked={featured} onChange={(event) => setFeatured(event.target.checked)} className="h-4 w-4 accent-cyan-300" />
+            Featured project
+          </label>
+        </div>
+      </section>
+    </fieldset>
+
+    {message && <p className={`text-sm ${success ? "text-emerald-200" : "text-rose-200"}`} role={success ? "status" : "alert"} aria-live={success ? "polite" : "assertive"}>{message}</p>}
+    <div className="flex flex-wrap justify-end gap-3 border-t hud-border-subtle pt-5">
+      <Link href="/admin/projects" className="hud-button hud-button-secondary">CANCEL</Link>
+      <button type="submit" disabled={pending || uploading || success} className="hud-button">{pending ? "SAVING…" : uploading ? "WAIT FOR IMAGE UPLOAD…" : success ? "SAVED" : project ? "SAVE PROJECT" : status === "PUBLISHED" ? "CREATE & PUBLISH" : "CREATE DRAFT"}</button>
+    </div>
+  </form>;
+}

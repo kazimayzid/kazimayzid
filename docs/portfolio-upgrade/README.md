@@ -1,6 +1,6 @@
 # Portfolio upgrade audit
 
-Audit and phased implementation record for the existing portfolio. Its public frontend runs on Next.js App Router. The Prisma/Neon foundation is connected to a dedicated Free-plan development branch, and the initial migration is applied there. Production remains unchanged. Admin/CMS, content workflows, and deployment remain deferred.
+Audit and phased implementation record for the existing portfolio. Its public frontend runs on Next.js App Router. The Prisma/Neon foundation is connected to a dedicated Free-plan development branch. Production remains unchanged. Phase 6.1 implements the Project Management module on development; other CMS sections and deployment remain deferred.
 
 ## Documents
 
@@ -27,5 +27,7 @@ Audit and phased implementation record for the existing portfolio. Its public fr
 21. [Database provisioning report](DATABASE_PROVISIONING_REPORT.md)
 22. [Development branch setup](DEVELOPMENT_BRANCH_SETUP.md)
 23. [Initial migration verification](INITIAL_MIGRATION_VERIFICATION.md)
+24. [Project Management module implementation](PROJECT_MODULE_IMPLEMENTATION.md)
+25. [Reusable Admin UI components](ADMIN_UI_COMPONENTS.md)
 
 The original Vite baseline remains in [existing project audit](EXISTING_PROJECT_AUDIT.md). Review the Git worktree before committing. Keep the active `.env` on development and use the ignored `.env.production.local` only when intentionally running a production-mode process.
