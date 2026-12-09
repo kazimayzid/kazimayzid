@@ -5,8 +5,11 @@ import Link from "next/link";
 import { Activity, Archive, Bell, BriefcaseBusiness, FileText, LayoutDashboard, Menu, MessageSquare, Settings, Sparkles, UserRound, Wrench, X } from "lucide-react";
 import AdminSignOut from "@/components/admin/AdminSignOut";
 
-export function HUDBackground({ children, className = "", corners = true }: { children: ReactNode; className?: string; corners?: boolean }) {
-  return <div className={`hud-root ${className}`}>{corners && <><div className="hud-corner hud-corner-left">MAYZID.DEV / CONTROL NODE</div><div className="hud-corner hud-corner-right">SECURE ADMIN ACCESS</div></>}{children}</div>;
+export function HUDBackground({ children, className = "", corners = true, state }: { children: ReactNode; className?: string; corners?: boolean; state?: "idle" | "scanning" | "denied" | "success" }) {
+  return <div className={`hud-root ${className}`} data-state={state}>
+    <div className="hud-ambient" aria-hidden="true"><span className="hud-orb hud-orb-cyan" /><span className="hud-orb hud-orb-violet" /><span className="hud-orb hud-orb-amber" /></div>
+    {corners && <><div className="hud-corner hud-corner-left">MAYZID.DEV / CONTROL NODE</div><div className="hud-corner hud-corner-right">SECURE ADMIN ACCESS</div></>}{children}
+  </div>;
 }
 
 export function HUDTelemetry() {
@@ -36,7 +39,7 @@ export function ArcReactor({ small = false, large = false }: { small?: boolean; 
 }
 
 export function GlassHUDCard({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <section className={`hud-panel rounded-xl ${className}`}>{children}</section>;
+  return <section className={`hud-panel rounded-2xl ${className}`}>{children}</section>;
 }
 
 export function StatusMessage({ children, tone = "info" }: { children: ReactNode; tone?: "info" | "error" | "success" }) {
@@ -68,7 +71,7 @@ export function DashboardSidebar({ open, close }: { open: boolean; close: () => 
 
 export function DashboardShell({ email, children }: { email: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  return <div className="hud-root"><div className="hud-layout">
+  return <HUDBackground className="hud-dashboard" corners={false}><div className="hud-layout">
     <DashboardSidebar open={open} close={() => setOpen(false)} />
     <div className="hud-main">
       <div className="hud-topbar">
@@ -77,5 +80,5 @@ export function DashboardShell({ email, children }: { email: string; children: R
       </div>
       {children}
     </div>
-  </div></div>;
+  </div></HUDBackground>;
 }

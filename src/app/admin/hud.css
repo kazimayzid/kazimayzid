@@ -105,8 +105,6 @@
 .hud-login-stage[data-state="scanning"] .hud-ring-two { animation-duration: 2s; }
 .hud-login-stage[data-state="scanning"] .hud-ring-three { animation-duration: 1s; }
 .hud-login-stage[data-state="scanning"] .hud-reactor-core,.hud-login-stage[data-state="scanning"] .hud-reactor-glow { animation-duration: .5s; }
-.hud-login-stage[data-state="denied"] { --hud-cyan: #ff6b78; --hud-muted: #a23440; }
-.hud-login-stage[data-state="success"] { --hud-cyan: #6dffb3; --hud-muted: #2a8f62; }
 .hud-login-stage[data-state="success"] .hud-ring-one,.hud-login-stage[data-state="success"] .hud-ring-two,.hud-login-stage[data-state="success"] .hud-ring-three { animation-duration: 60s; }
 .hud-login-form[data-shaking="true"] { animation: hud-shake .4s; }
 .hud-login-footer { margin: 18px 0 0; color: var(--hud-muted); font: 500 10px "Orbitron",sans-serif; letter-spacing: .14em; }
@@ -126,3 +124,54 @@
 @keyframes hud-shake { 25% { transform: translateX(-7px); } 75% { transform: translateX(7px); } }
 @media (max-width: 700px) { .hud-telemetry { display: none; } }
 @media (prefers-reduced-motion: reduce) { .hud-login::before,.hud-login-subtitle::after,.hud-telemetry-dot,.hud-login-form[data-shaking="true"],.hud-login-stage .hud-ring,.hud-login-stage .hud-reactor-core,.hud-login-stage .hud-reactor-glow { animation: none !important; }.hud-login-field::after,.hud-login-progress span,.hud-login-form .hud-login-submit::before { transition: none !important; } }
+
+/* Shared glass layer for the existing JARVIS HUD. */
+.hud-root { --hud-amber: #f2bd70; }
+.hud-root[data-state="denied"] { --hud-cyan: #ff6b78; --hud-muted: #a23440; }
+.hud-root[data-state="success"] { --hud-cyan: #6dffb3; --hud-muted: #2a8f62; }
+.hud-ambient { position: fixed; z-index: 0; inset: 0; overflow: hidden; pointer-events: none; }
+.hud-orb { position: absolute; display: block; border-radius: 50%; filter: blur(55px); opacity: .55; pointer-events: none; animation: hud-orb-bob 9s ease-in-out infinite; transition: background .6s; }
+.hud-orb-cyan { top: 48%; left: calc(50% - 300px); width: 260px; height: 260px; background: var(--hud-cyan); }
+.hud-orb-violet { top: 58%; left: calc(50% + 60px); width: 220px; height: 220px; background: #7a5cff; animation-delay: -3s; }
+.hud-orb-amber { top: 36%; left: calc(50% + 90px); width: 150px; height: 150px; background: var(--hud-amber); opacity: .35; animation-delay: -6s; }
+.hud-login-stage { z-index: 2; }
+.hud-layout { position: relative; z-index: 1; }
+.hud-panel, .hud-login-form, .hud-sidebar, .hud-topbar {
+  border: 1px solid rgba(255,255,255,.22);
+  background-image: linear-gradient(115deg,transparent 40%,rgba(255,255,255,.14) 50%,transparent 60%),linear-gradient(135deg,rgba(255,255,255,.14),rgba(255,255,255,.04) 45%,color-mix(in srgb,var(--hud-cyan) 8%,transparent));
+  background-repeat: no-repeat;
+  background-position: 120% 0,0 0;
+  background-size: 250% 100%,100% 100%;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.4),inset 0 0 30px color-mix(in srgb,var(--hud-cyan) 8%,transparent),0 24px 50px rgba(0,0,0,.45),0 0 30px color-mix(in srgb,var(--hud-cyan) 12%,transparent);
+  backdrop-filter: blur(20px) saturate(170%);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+}
+.hud-panel { border-radius: 16px; background-color: var(--hud-panel); animation: hud-glass-shine 8s ease-in-out infinite; }
+.hud-login-form { border-radius: 16px; border-top-left-radius: 16px; border-bottom-right-radius: 16px; background-color: var(--hud-panel); animation: hud-glass-shine 8s ease-in-out infinite; }
+.hud-login-form::before { border-top-left-radius: 16px; }
+.hud-login-form::after { border-bottom-right-radius: 16px; }
+.hud-sidebar, .hud-topbar { background-color: rgba(5,16,27,.88); }
+.hud-sidebar { border-right-color: rgba(255,255,255,.16); }
+.hud-topbar { border-radius: 16px; border-bottom-color: rgba(255,255,255,.22); padding: 12px 14px 14px; }
+.hud-dashboard-hero { min-height: 185px; }
+.hud-panel:not(button) { color: var(--hud-text); }
+.hud-login-field input { border: 0; border-bottom: 1px solid rgba(255,255,255,.3); border-radius: 10px 10px 0 0; background: rgba(255,255,255,.07); box-shadow: inset 0 1px 0 rgba(255,255,255,.12); }
+.hud-login-field input::placeholder { color: rgba(79,227,255,.55); }
+.hud-login-field input:focus { box-shadow: inset 0 1px 0 rgba(255,255,255,.12),0 8px 18px -10px var(--hud-cyan); }
+.hud-login-field[data-invalid="true"] input { border-bottom-color: #ff4d5e; }
+.hud-input { border: 0; border-bottom: 1px solid rgba(255,255,255,.3); border-radius: 10px 10px 0 0; background: rgba(255,255,255,.07); box-shadow: inset 0 1px 0 rgba(255,255,255,.12); }
+.hud-input:focus { border-bottom-color: var(--hud-cyan); box-shadow: inset 0 1px 0 rgba(255,255,255,.12),0 0 0 3px color-mix(in srgb,var(--hud-cyan) 13%,transparent); }
+.hud-login-form .hud-login-submit { background: linear-gradient(180deg,rgba(255,255,255,.2),color-mix(in srgb,var(--hud-cyan) 8%,transparent)); box-shadow: inset 0 1px 0 rgba(255,255,255,.4); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.hud-button { border-color: rgba(255,255,255,.3); background: linear-gradient(180deg,rgba(255,255,255,.2),color-mix(in srgb,var(--hud-cyan) 8%,transparent)); box-shadow: inset 0 1px 0 rgba(255,255,255,.4); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.hud-button:hover:not(:disabled) { border-color: var(--hud-cyan); background: var(--hud-cyan); color: #021018; box-shadow: 0 0 22px color-mix(in srgb,var(--hud-cyan) 28%,transparent); }
+.hud-topbar .hud-panel:is(button) { border-radius: 12px; }
+@keyframes hud-glass-shine { 50%,100% { background-position: -60% 0,0 0; } }
+@keyframes hud-orb-bob { 50% { transform: translate(24px,-30px) scale(1.12); } }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .hud-panel, .hud-login-form, .hud-sidebar, .hud-topbar { background-color: rgba(8,28,44,.94); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud-orb, .hud-panel, .hud-login-form { animation: none !important; }
+  .hud-orb { transition: none !important; }
+  .hud-button, .hud-input, .hud-login-field input { transition: none !important; }
+}

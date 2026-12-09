@@ -16,7 +16,7 @@ export default async function AdminDashboardPage() {
   return (
     <DashboardShell email={admin.email}>
       <main className="mx-auto max-w-6xl pt-7">
-        <section className="mb-7 flex flex-col items-start justify-between gap-5 rounded-2xl border border-cyan-300/15 bg-gradient-to-r from-cyan-950/40 to-transparent p-5 sm:flex-row sm:items-center sm:p-7">
+        <section className="hud-panel hud-dashboard-hero mb-7 flex flex-col items-start justify-between gap-5 p-5 sm:flex-row sm:items-center sm:p-7">
           <div><p className="hud-muted text-[10px] font-bold tracking-[.22em]">OPERATOR SESSION VERIFIED</p><h2 className="hud-display mt-3 text-xl sm:text-2xl">Welcome back, Operator.</h2><p className="hud-muted mt-2 text-base">Your personal development portfolio control center.</p><p className="mt-4 flex items-center gap-2 text-sm text-emerald-200"><span className="hud-live-dot" />Owner access confirmed</p></div>
           <div className="hidden sm:block"><ArcReactor /></div>
         </section>

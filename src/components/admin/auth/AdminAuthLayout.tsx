@@ -33,7 +33,7 @@ export function AdminAuthLayout({ subtitle, children }: { subtitle: string; chil
     return () => window.clearInterval(timer);
   }, [subtitle]);
 
-  return <HUDBackground corners={false} className="hud-login flex min-h-screen items-center justify-center px-4 py-12 sm:py-20">
+  return <HUDBackground state={phase} corners={false} className="hud-login flex min-h-screen items-center justify-center px-4 py-12 sm:py-20">
     <HUDTelemetry />
     <AuthPhaseContext.Provider value={setPhase}>
       <main className="hud-login-stage" data-state={phase}>
