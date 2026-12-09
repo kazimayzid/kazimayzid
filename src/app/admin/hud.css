@@ -311,3 +311,52 @@
 @media (max-width: 900px) {
   .hud-main { max-height: 100dvh; }
 }
+/* Mobile radial navigation lives in a body portal so the HUD root cannot clip its fixed layers. */
+.hud-main { padding-bottom: calc(44px + env(safe-area-inset-bottom)); }
+.admin-radial-navigation { --radial-accent: var(--hud-cyan); --radial-navy: #03080f; }
+.radial-scrim { position: fixed; z-index: 55; inset: 0; width: 100%; height: 100%; border: 0; padding: 0; background: rgba(3,8,15,.55); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .35s ease, visibility 0s linear .35s; }
+.radial-wheel-clip { position: fixed; z-index: 60; right: 0; bottom: 0; width: 230px; height: calc(230px + env(safe-area-inset-bottom)); overflow: hidden; visibility: hidden; pointer-events: none; transition: visibility 0s linear .55s; }
+.radial-wheel { position: absolute; right: -102px; bottom: calc(-102px + env(safe-area-inset-bottom)); width: 300px; height: 300px; overflow: visible; touch-action: none; user-select: none; -webkit-user-select: none; pointer-events: none; outline: none; }
+.radial-wheel-clip[data-open="true"] { visibility: visible; pointer-events: auto; transition-delay: 0s; }
+.radial-wheel-clip[data-open="true"] .radial-wheel { pointer-events: auto; }
+.radial-scrim[aria-hidden="false"] { visibility: visible; opacity: 1; pointer-events: auto; transition-delay: 0s; }
+.radial-trigger { position: fixed; z-index: 58; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom)); display: grid; width: 60px; height: 60px; place-items: center; overflow: hidden; border: 1px solid color-mix(in srgb,var(--radial-accent) 80%,transparent); border-radius: 50%; color: var(--radial-accent); background: radial-gradient(circle at 48% 42%,color-mix(in srgb,var(--radial-accent) 26%,transparent),rgba(3,8,15,.92) 72%); box-shadow: 0 0 20px color-mix(in srgb,var(--radial-accent) 50%,transparent), inset 0 0 14px color-mix(in srgb,var(--radial-accent) 20%,transparent), inset 0 1px 0 rgba(255,255,255,.35); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); animation: radial-trigger-pulse 2.6s ease-in-out infinite; transition: opacity .35s ease, transform .35s ease; }
+.radial-trigger[aria-expanded="true"] { opacity: 0; transform: scale(.3); pointer-events: none; }
+.radial-trigger:focus-visible, .radial-wheel-hub:focus-visible, .radial-wheel-link:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+.radial-trigger-core { display: block; width: 38px; height: 38px; overflow: visible; filter: drop-shadow(0 0 5px var(--radial-accent)); }
+.radial-trigger-dashed-ring { fill: none; stroke: var(--radial-accent); stroke-width: 1; stroke-dasharray: 2 3; transform-origin: center; animation: radial-trigger-spin 20s linear infinite; }
+.radial-trigger-inner-ring { fill: none; stroke: var(--radial-accent); stroke-width: .8; opacity: .8; }
+.radial-trigger-center { fill: #f5fdff; filter: drop-shadow(0 0 3px var(--radial-accent)); }
+.radial-rotor { position: absolute; inset: 0; width: 300px; height: 300px; transform: rotate(var(--r)) scale(.15); transform-origin: center; opacity: 0; transition: transform .55s cubic-bezier(.2,.9,.3,1.08),opacity .3s ease; }
+.radial-wheel[data-open="true"] .radial-rotor { transform: rotate(var(--r)) scale(1); opacity: 1; }
+.radial-glass-disc { position: absolute; inset: 0; border: 1px solid color-mix(in srgb,var(--radial-accent) 40%,transparent); border-radius: 50%; background: radial-gradient(circle at center,color-mix(in srgb,var(--radial-accent) 14%,transparent),rgba(3,8,15,.9) 76%); box-shadow: 0 0 28px color-mix(in srgb,var(--radial-accent) 20%,transparent), inset 0 0 28px color-mix(in srgb,var(--radial-accent) 12%,transparent), inset 0 1px 0 rgba(255,255,255,.4); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.radial-rings { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke: var(--radial-accent); }
+.radial-ring-outer { stroke-width: 1; stroke-dasharray: 3 7; opacity: .68; transform-box: fill-box; transform-origin: center; animation: hud-spin 30s linear infinite; }
+.radial-ring-secondary { stroke-width: 1; stroke-dasharray: 70 30 12 30; opacity: .55; transform-box: fill-box; transform-origin: center; animation: hud-spin 18s linear infinite reverse; }
+.radial-ring-ticks { stroke-width: 5; stroke-dasharray: 1.2 9.8; opacity: .4; }
+.radial-ring-inner { stroke-width: 1; stroke-dasharray: 1 5; opacity: .45; }
+.radial-wheel-items { position: absolute; inset: 0; }
+.radial-wheel-item { position: absolute; top: 50%; left: 50%; width: 58px; height: 58px; margin: -29px; transform: rotate(var(--a)) translateY(0) scale(.2); opacity: 0; transition: transform .45s cubic-bezier(.2,.9,.3,1.08),opacity .25s ease; transition-delay: calc(var(--i) * 45ms); }
+.radial-wheel[data-open="true"] .radial-wheel-item { transform: rotate(var(--a)) translateY(-118px) scale(1); opacity: 1; }
+.radial-wheel-link { display: flex; width: 58px; height: 58px; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 1px solid color-mix(in srgb,var(--radial-accent) 55%,transparent); border-radius: 50%; color: var(--radial-accent); background: rgba(3,8,15,.88); box-shadow: 0 0 14px color-mix(in srgb,var(--radial-accent) 20%,transparent), inset 0 1px 0 rgba(255,255,255,.34); text-decoration: none; transform: rotate(calc(0deg - var(--a) - var(--r))); transition: transform .5s cubic-bezier(.15,.8,.2,1),color .18s ease,background-color .18s ease,border-color .18s ease,box-shadow .18s ease; }
+.radial-wheel-link span { max-width: 52px; overflow: hidden; font: 600 7px/1.1 "Orbitron",sans-serif; letter-spacing: .06em; text-overflow: ellipsis; white-space: nowrap; }
+.radial-wheel-link:hover, .radial-wheel-link:focus-visible, .radial-wheel-link[data-active="true"] { border-color: #fff; color: var(--radial-navy); background: var(--radial-accent); box-shadow: 0 0 20px color-mix(in srgb,var(--radial-accent) 65%,transparent),inset 0 1px 0 rgba(255,255,255,.8); }
+.radial-wheel-hub { position: absolute; z-index: 2; top: 50%; left: 50%; display: grid; width: 60px; height: 60px; place-items: center; border: 1px solid rgba(255,255,255,.9); border-radius: 50%; color: #06111b; background: radial-gradient(circle at 45% 38%,#fff 0 10%,var(--radial-accent) 45%,#10273a 100%); box-shadow: 0 0 18px var(--radial-accent),0 0 34px color-mix(in srgb,var(--radial-accent) 50%,transparent),inset 0 1px 0 #fff; transform: translate(-50%,-50%); }
+.radial-wheel-hint { position: fixed; z-index: 61; right: 20px; bottom: calc(238px + env(safe-area-inset-bottom)); margin: 0; color: var(--radial-accent); font: 500 10px/1.4 "Orbitron",sans-serif; letter-spacing: .22em; text-shadow: 0 0 10px color-mix(in srgb,var(--radial-accent) 65%,transparent); animation: radial-hint-in .25s ease both; }
+.radial-wheel[data-dragging="true"] { cursor: grabbing; }
+.radial-wheel[data-dragging="true"] .radial-rotor, .radial-wheel[data-dragging="true"] .radial-wheel-link { transition: none; }
+.radial-wheel[data-snapping="true"] .radial-rotor, .radial-wheel[data-snapping="true"] .radial-wheel-link { transition: transform .5s cubic-bezier(.15,.8,.2,1),opacity .25s ease; }
+@keyframes radial-trigger-pulse { 50% { box-shadow: 0 0 28px color-mix(in srgb,var(--radial-accent) 58%,transparent),inset 0 0 18px color-mix(in srgb,var(--radial-accent) 30%,transparent),inset 0 1px 0 rgba(255,255,255,.4); } }
+@keyframes radial-trigger-spin { to { transform: rotate(360deg); } }
+@keyframes radial-hint-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+@media (max-width: 700px) {
+  .hud-sidebar { display: none; }
+  .hud-mobile-toggle { display: none !important; }
+  .hud-main { padding-bottom: calc(108px + env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .radial-trigger, .radial-trigger-dashed-ring, .radial-ring-outer, .radial-ring-secondary, .radial-wheel-hint { animation: none !important; }
+  .radial-scrim, .radial-wheel-clip, .radial-trigger, .radial-rotor, .radial-wheel-item, .radial-wheel-link { transition-duration: .01ms !important; transition-delay: 0ms !important; }
+}
+@media (max-width: 700px) { .hud-nav-scrim { display: none; } }

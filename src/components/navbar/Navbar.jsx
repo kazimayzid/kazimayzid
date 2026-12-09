@@ -5,6 +5,7 @@ import { Menu, X } from "lucide-react";
 import logo from "../../assets/logo.png";
 import { useState } from "react";
 import { Github, Linkedin } from "lucide-react";
+import ThemeToggle from "./ThemeToggle";
 export default function Navbar() {
   const [show, setShow] = useState(false);
   const navLinks = ["About", "Projects", "Services", "Skills"];
@@ -22,7 +23,7 @@ export default function Navbar() {
 
   return (
     <div>
-      <header className="hidden md:block fixed w-full top-0 z-50 bg-bg  shadow-md transition-colors duration-300">
+      <header className="glass-header hidden md:block fixed w-full top-0 z-50 shadow-md transition-colors duration-300">
         <Container>
           <div className="flex justify-between items-center py-4">
             <div className="flex-shrink-0">
@@ -44,7 +45,8 @@ export default function Navbar() {
               ))}
             </nav>
             <div className="flex items-center gap-4">
-              <a href="#contact" className="px-5 py-2 rounded-lg border border-borderColor bg-bg font-medium hover:bg-hoverColor text-navtext hover:text-navtext transition-all duration-300 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4">
+              <ThemeToggle />
+              <a href="#contact" className="glass-button glass-button-primary px-5 py-2 font-medium cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4">
                 Contact
               </a>
 
@@ -52,7 +54,7 @@ export default function Navbar() {
           </div>
         </Container>
       </header>
-      <div className="md:hidden py-4 px-1 fixed w-full top-0 z-50 bg-bg shadow-md transition-colors duration-300">
+      <div className="glass-header md:hidden py-4 px-1 fixed w-full top-0 z-50 shadow-md transition-colors duration-300">
         <div className="flex justify-between items-center">
           <div className="flex-shrink-0">
             <a href="#banner">
@@ -60,6 +62,7 @@ export default function Navbar() {
             </a>
           </div>
           <div className=" flex items-center gap-x-2">
+            <ThemeToggle />
             <button
               type="button"
               aria-label={show ? "Close navigation" : "Open navigation"}
@@ -73,7 +76,7 @@ export default function Navbar() {
         </div>
       </div>
       {show && (
-        <nav aria-label="Mobile navigation" className="fixed py-5 px-10 ml-auto top-0 z-50 bg-bg shadow-md transition-colors duration-300 flex flex-col items-center mt-15 backdrop-blur-md text-3xl w-full text-detailsColor">
+        <nav aria-label="Mobile navigation" className="glass-header fixed py-5 px-10 ml-auto top-0 z-50 shadow-md transition-colors duration-300 flex flex-col items-center mt-15 text-3xl w-full text-detailsColor">
           {navLinks.map((section) => (
             <a
               key={section}
@@ -96,7 +99,7 @@ export default function Navbar() {
                   href={item.link}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-headingColor hover:text-bg border-[1px] border-hoverColor p-2 rounded-full hover:bg-bghover duration-300"
+              className="glass-button glass-control text-headingColor p-2 hover:bg-bghover duration-300"
                 >
                   <Icon size={20} aria-hidden="true" />
                   <span className="sr-only">{item.icon === Github ? "GitHub" : "LinkedIn"}</span>
@@ -108,7 +111,7 @@ export default function Navbar() {
             <a
               href="#contact"
               onClick={() => setShow(false)}
-              className="px-5 py-2 rounded-lg border border-borderColor bg-bg font-medium hover:bg-hoverColor text-detailsColor hover:text-navtext transition-all duration-300 cursor-pointer mt-5 focus-visible:outline-2 focus-visible:outline-offset-4"
+              className="glass-button glass-button-primary px-5 py-2 font-medium cursor-pointer mt-5 focus-visible:outline-2 focus-visible:outline-offset-4"
             >
               Contact
             </a>

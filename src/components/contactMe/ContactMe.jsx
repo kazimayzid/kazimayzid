@@ -6,11 +6,11 @@ export default function ContactMe() {
       <Container>
         <div id="contact" data-aos="fade-up" className="py-[100px] md:w-full w-screen px-2 md:px-0 ">
           <div className="text-center">
-            <h2 className="font-inter font-extrabold text-[28px] md:text-[45px] text-headingColor">
+            <h2 className="font-inter font-medium text-[28px] md:text-[45px] text-headingColor">
               Get In Touch
             </h2>
             <span
-              className="text-gradient font-poppins font-semibold text-[14px] mb-[40px]"
+              className="text-gradient glass-gradient-text font-poppins font-semibold text-[14px] mb-[40px]"
             >
               Lets work together
             </span>
@@ -20,12 +20,12 @@ export default function ContactMe() {
               <input
                 type="text"
                 id="name"
-                className="block px-2.5 pb-2.5 pt-4 w-full text-sm text-detailsColor bg-transparent rounded-lg border-1 border-borderColor appearance-noneName focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 peer"
+                className="glass-control block px-2.5 pb-2.5 pt-4 w-full text-sm text-detailsColor appearance-noneName peer"
                 placeholder=" "
               />
               <label
                 htmlFor="name"
-                className="absolute text-sm text-headingColor duration-300 transform -translate-y-4 scale-75 top-2 z-10 origin-[0] bg-bg px-2 peer-focus:px-2 peer-focus:text-headingColor peer-placeholder-shown:left-6 peer-placeholder-shown:scale-100 peer-placeholder-shown:-translate-y-1/2 peer-placeholder-shown:top-1/2 peer-focus:top-2 peer-focus:scale-75 peer-focus:-translate-y-4 rtl:peer-focus:translate-x-1/4 rtl:peer-focus:left-auto start-1"
+                className="absolute text-sm text-headingColor duration-300 transform -translate-y-4 scale-75 top-2 z-10 origin-[0] bg-[var(--surface)] px-2 peer-focus:px-2 peer-focus:text-headingColor peer-placeholder-shown:left-6 peer-placeholder-shown:scale-100 peer-placeholder-shown:-translate-y-1/2 peer-placeholder-shown:top-1/2 peer-focus:top-2 peer-focus:scale-75 peer-focus:-translate-y-4 rtl:peer-focus:translate-x-1/4 rtl:peer-focus:left-auto start-1"
               >
                 Name
               </label>
@@ -34,12 +34,12 @@ export default function ContactMe() {
               <input
                 type="email"
                 id="email"
-                className="block px-2.5 pb-2.5 pt-4 w-full text-sm text-detailsColor bg-transparent rounded-lg border-1 border-borderColor appearance-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 peer"
+                className="glass-control block px-2.5 pb-2.5 pt-4 w-full text-sm text-detailsColor appearance-none peer"
                 placeholder=" "
               />
               <label
                 htmlFor="email"
-                className="absolute text-sm text-headingColor duration-300 transform -translate-y-4 scale-75 top-2 z-10 peer-placeholder-shown:left-6 md:peer-placeholder-shown:left-5 origin-[0] bg-bg px-2 peer-focus:px-2 peer-focus:text-headingColor peer-placeholder-shown:scale-100 peer-placeholder-shown:-translate-y-1/2 peer-placeholder-shown:top-1/2 peer-focus:top-2 peer-focus:scale-75 peer-focus:-translate-y-4 rtl:peer-focus:translate-x-1/4 rtl:peer-focus:left-auto start-1"
+                className="absolute text-sm text-headingColor duration-300 transform -translate-y-4 scale-75 top-2 z-10 peer-placeholder-shown:left-6 md:peer-placeholder-shown:left-5 origin-[0] bg-[var(--surface)] px-2 peer-focus:px-2 peer-focus:text-headingColor peer-placeholder-shown:scale-100 peer-placeholder-shown:-translate-y-1/2 peer-placeholder-shown:top-1/2 peer-focus:top-2 peer-focus:scale-75 peer-focus:-translate-y-4 rtl:peer-focus:translate-x-1/4 rtl:peer-focus:left-auto start-1"
               >
                 Email
               </label>
@@ -54,11 +54,11 @@ export default function ContactMe() {
               <textarea
                 id="message"
                 rows="4"
-                className="block p-2.5 w-full text-sm text-detailsColor bg-bg rounded-lg border border-borderColor focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="glass-control block p-2.5 w-full text-sm"
                 placeholder="Write your message here..."
               ></textarea>
             </div>
-            <button className="font-poppins font-normal text-[14px] text-navtext border-[1px] border-borderColor px-4 py-1 hover:bg-bghover cursor-pointer hover:text-bg duration-300 rounded-lg">Get in Touch</button>
+            <button className="glass-button glass-button-primary font-poppins font-medium text-[14px] px-5 py-2 cursor-pointer">Get in Touch</button>
           </div>
         </div>
       </Container>

@@ -3,8 +3,10 @@
 import { createContext, useContext, useEffect, useId, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, Archive, Bell, BriefcaseBusiness, FileText, LayoutDashboard, Menu, MessageSquare, Settings, Sparkles, UserRound, Wrench, X } from "lucide-react";
+import { Bell, Menu, UserRound, X } from "lucide-react";
 import AdminSignOut from "@/components/admin/AdminSignOut";
+import RadialNavigation from "@/components/admin/RadialNavigation";
+import { adminNavigation, isAdminNavigationItemActive } from "@/components/admin/navigation";
 
 export type AdminBackgroundState = "idle" | "scanning" | "denied" | "success";
 const AdminBackgroundContext = createContext<Dispatch<SetStateAction<AdminBackgroundState>> | null>(null);
@@ -64,14 +66,6 @@ export function StatusMessage({ children, tone = "info" }: { children: ReactNode
   return <p role={tone === "error" ? "alert" : "status"} aria-live={tone === "error" ? "assertive" : "polite"} style={{ color }} className="text-sm">{children}</p>;
 }
 
-const navigation = [
-  ["Overview", LayoutDashboard, "/admin/dashboard", true],
-  ["Projects", BriefcaseBusiness, "/admin/projects", true], ["Services", Wrench, "", false],
-  ["Skills", Sparkles, "", false], ["Blog", FileText, "", false], ["Resume", Archive, "", false],
-  ["Media Library", Archive, "/admin/assets", true], ["Contact Messages", MessageSquare, "", false],
-  ["Profile Settings", UserRound, "", false], ["Social Links", Activity, "", false], ["System Settings", Settings, "", false],
-] as const;
-
 export function DashboardSidebar({ open, close }: { open: boolean; close: () => void }) {
   const pathname = usePathname();
   return <>
@@ -79,8 +73,8 @@ export function DashboardSidebar({ open, close }: { open: boolean; close: () => 
     <aside className="hud-sidebar" data-open={open} aria-label="Admin navigation">
       <div className="mb-8 flex items-center gap-3"><ArcReactor small /><div><div className="hud-brand text-sm">MAYZID.DEV</div><div className="hud-muted mt-1 text-[10px] tracking-[.2em]">CONTROL SYSTEM</div></div><button className="ml-auto text-cyan-100 lg:hidden" aria-label="Close navigation" onClick={close}><X size={20} /></button></div>
       <p className="hud-muted mb-2 px-2 text-[10px] font-bold tracking-[.2em]">COMMAND MENU</p>
-      <nav className="space-y-1">{navigation.map(([label, Icon, href, active]) => active
-        ? <Link key={label} href={href} aria-current={pathname === href || (href === "/admin/projects" && pathname.startsWith("/admin/projects/")) ? "page" : undefined} onClick={close} className="hud-nav-link"><Icon size={17} />{label}</Link>
+      <nav className="space-y-1">{adminNavigation.map(({ label, icon: Icon, href, active }) => active
+        ? <Link key={label} href={href} aria-current={isAdminNavigationItemActive(href, pathname) ? "page" : undefined} onClick={close} className="hud-nav-link"><Icon size={17} />{label}</Link>
         : <span key={label} aria-disabled="true" title="This module is not available yet" className="hud-nav-link cursor-default opacity-55"><Icon size={17} />{label}<span className="ml-auto text-[10px]">SOON</span></span>)}</nav>
       <div className="hud-panel mt-auto rounded-lg p-3"><div className="flex items-center gap-2 text-xs"><span className="hud-live-dot" />AUTH NODE ONLINE</div><p className="hud-muted mt-1 text-xs">Neon Managed Auth</p></div>
     </aside>
@@ -89,7 +83,15 @@ export function DashboardSidebar({ open, close }: { open: boolean; close: () => 
 
 export function DashboardShell({ email, children }: { email: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  return <div className="hud-layout hud-dashboard">
+  const [wheelOpen, setWheelOpen] = useState(false);
+  useEffect(() => {
+    const breakpoint = window.matchMedia("(max-width: 700px)");
+    const closeDrawerOnMobileWheel = () => { if (breakpoint.matches) setOpen(false); };
+    closeDrawerOnMobileWheel();
+    breakpoint.addEventListener("change", closeDrawerOnMobileWheel);
+    return () => breakpoint.removeEventListener("change", closeDrawerOnMobileWheel);
+  }, []);
+  return <div className="hud-layout hud-dashboard" inert={open || wheelOpen}>
     <DashboardSidebar open={open} close={() => setOpen(false)} />
     <div className="hud-main hud-scrollbar">
       <div className="hud-topbar">
@@ -98,5 +100,6 @@ export function DashboardShell({ email, children }: { email: string; children: R
       </div>
       {children}
     </div>
+    <RadialNavigation onOpenChange={setWheelOpen} />
   </div>;
 }

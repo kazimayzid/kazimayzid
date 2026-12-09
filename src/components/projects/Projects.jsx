@@ -21,10 +21,10 @@ export default function Projects({ projects }) {
         <div className="absolute inset-0 z-10 bg-transparent">
           <Container>
             <div className="text-center w-screen md:w-full ">
-              <h2 className="font-inter font-extrabold text-[28px] md:text-[45px] text-headingColor">
+              <h2 className="font-inter font-medium text-[28px] md:text-[45px] text-headingColor">
                 Projects
               </h2>
-              <span className="text-gradient font-poppins font-semibold text-[14px] mb-[40px]">
+              <span className="text-gradient glass-gradient-text font-poppins font-semibold text-[14px] mb-[40px]">
                 Some of my Work
               </span>
             </div>
@@ -33,7 +33,7 @@ export default function Projects({ projects }) {
               <article
                 data-aos={i % 2 === 0 ? "fade-left" : "fade-right"}
                 key={item.slug}
-                className="md:flex gap-x-[50px] mt-15 items-center justify-center "
+                className="glass-card md:flex gap-x-[50px] mt-15 items-center justify-center p-5 md:p-7"
               >
                 <div className="w-screen md:w-[35%] h-[200px] rounded-[10px] overflow-hidden cursor-pointer md:px-0 px-5">
                   {item.imageUrl ? <img
@@ -44,7 +44,7 @@ export default function Projects({ projects }) {
                     /> : <div aria-label={`${item.title} project has no cover image`} className="grid h-full place-items-center rounded-xl border border-borderColor text-detailsColor">{item.title}</div>}
                 </div>
                 <div className= "w-screen md:w-[65%] text-center md:text-start md:px-0 px-1">
-                  <h3 className="font-inter font-bold text-navtext text-[30px]">
+                  <h3 className="font-inter font-normal text-navtext text-[18px]">
                     {item.title}
                   </h3>
                   {(item.shortDescription || item.fullDescription) && <p className="font-poppins font-normal text-detailsColor mt-5">{item.shortDescription || item.fullDescription}</p>}
@@ -60,7 +60,7 @@ export default function Projects({ projects }) {
 
                     <div className="flex flex-wrap gap-y-2 gap-x-2 md:w-full w-screen justify-center md:justify-start">
                       {item.tags.map((tag, tagIndex) => (
-                        <span key={`${item.title}-${tag}-${tagIndex}`} className="font-poppins font-normal text-[14px] text-navtext border-[1px] border-borderColor px-4 py-0.5 hover:bg-bghover cursor-pointer hover:text-bg duration-300 rounded-full">
+                        <span key={`${item.title}-${tag}-${tagIndex}`} className="glass-control glass-pill glass-tag font-poppins font-normal text-[11px] border-[1px] px-2.5 py-0.5 cursor-default duration-300">
                           {tag}
                         </span>
                       ))}

@@ -9,10 +9,10 @@ export default function About() {
           data-aos="fade-up"
           className="flex flex-col w-screen md:w-full items-center md:mt-[95px] pb-[110px]"
         >
-          <h2 className="font-inter font-extrabold text-[28px] md:text-[45px] text-headingColor">
+          <h2 className="font-inter font-medium text-[28px] md:text-[45px] text-headingColor">
             About Me
           </h2>
-          <p className="text-gradient font-poppins font-semibold text-[14px] mb-[40px]">
+          <p className="text-gradient glass-gradient-text font-poppins font-semibold text-[14px] mb-[40px]">
             Get to know me
           </p>
           <div className="flex flex-col justify-center items-center">
@@ -42,7 +42,7 @@ export default function About() {
             </span>
           </div>
           <div>
-          <button type="button" disabled title="Resume download is not available yet" className="font-inter font-medium text-[15px] text-navtext border-borderColor px-[18px] py-[13px] border-[.5px] mt-[40px] rounded-full opacity-70 cursor-not-allowed">
+          <button type="button" disabled title="Resume download is not available yet" className="glass-button glass-button-secondary font-inter font-medium text-[15px] px-[18px] py-[13px] mt-[40px] opacity-70 cursor-not-allowed">
               Download Resume
             </button>
           </div>

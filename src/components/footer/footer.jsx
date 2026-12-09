@@ -15,7 +15,7 @@ export default function Footer() {
   ];
 
   return (
-    <footer className="bg-white border-t-[0.5px] border-[var(--color-borderColor)] py-6 ">
+    <footer className="glass-header border-t py-6">
       <Container>
         <div
           data-aos="fade-up"
@@ -35,7 +35,7 @@ export default function Footer() {
                     href={item.link}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-headingColor hover:text-bg border-[1px] border-hoverColor p-2 rounded-full hover:bg-bghover duration-300"
+                    className="glass-button glass-control text-headingColor p-2 duration-300"
                   >
                   <Icon size={20} aria-hidden="true" />
                   <span className="sr-only">{item.icon === Github ? "GitHub profile" : "LinkedIn profile"}</span>

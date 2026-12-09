@@ -14,16 +14,23 @@ export const dynamic = "force-dynamic";
 export default async function HomePage() {
   const projects = await getPublishedProjects();
   return (
-    <main className="bg-bg overflow-hidden">
-      <Navbar />
-      <Banner />
-      <About />
-      <Scroll />
-      <Projects projects={projects} />
-      <Services />
-      <ContactMe />
-      <Footer />
-      <BackToTop />
+    <main className="portfolio-site">
+      <div aria-hidden="true" className="portfolio-glows">
+        <div className="glass-glow" />
+        <div className="glass-glow" />
+        <div className="glass-glow" />
+      </div>
+      <div className="portfolio-content">
+        <Navbar />
+        <Banner />
+        <About />
+        <Scroll />
+        <Projects projects={projects} />
+        <Services />
+        <ContactMe />
+        <Footer />
+        <BackToTop />
+      </div>
     </main>
   );
 }

@@ -37,7 +37,7 @@ const logos = [
 ];
 
 export default function Scroll() {
-  const gradient = "#E0E8F6";
+  const gradient = "#f7f2ff";
 
   const [gradientWidth, setGradientWidth] = useState(400);
 
@@ -60,7 +60,7 @@ export default function Scroll() {
       <Container>
         <div data-aos="fade-up" className="w-full">
           <div className="text-center mb-20">
-            <h2 className="font-inter font-extrabold text-[28px] md:text-[45px] text-headingColor">
+            <h2 className="font-inter font-medium text-[28px] md:text-[45px] text-headingColor">
               My Skills
             </h2>
           </div>
@@ -81,7 +81,7 @@ export default function Scroll() {
                   alt={item.title}
                   className="mx-4 h-16 w-auto group-hover:scale-115 transition-transform duration-300"
                 />
-                <p className="font-poppins text-detailsColor text-[12px] border-[1px] border-borderColor px-2 rounded-full group-hover:bg-bghover group-hover:text-bg">
+                <p className="glass-control glass-pill glass-tag font-poppins text-[11px] border-[1px] px-2">
                   {item.title}
                 </p>
               </div>

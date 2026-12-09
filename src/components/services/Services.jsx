@@ -43,11 +43,11 @@ export default function Services() {
       <Container>
         <div id="services" className="pt-[100px] w-screen md:w-full md:px-0 px-2">
           <div className="text-center">
-            <h2 className="font-inter font-extrabold text-[28px] md:text-[45px] text-headingColor">
+            <h2 className="font-inter font-medium text-[28px] md:text-[45px] text-headingColor">
               What I do
             </h2>
             <span
-              className="text-gradient font-poppins font-semibold text-[14px] mb-[40px]"
+              className="text-gradient glass-gradient-text font-poppins font-semibold text-[14px] mb-[40px]"
             >
               My Services
             </span>
@@ -58,9 +58,7 @@ export default function Services() {
                 data-aos={item.animation}
                 data-aos-duration={item.duration}
                 key={i}
-                className=" p-5 flex flex-col items-center text-center rounded-[20px] border-2 border-[var(--color-borderColor)]
-             bg-white overflow-hidden cursor-pointer group transition-shadow duration-300
-             hover:shadow-xl"
+                className="glass-card p-5 flex flex-col items-center text-center overflow-hidden cursor-pointer group"
               >
                 <div className="relative z-10 flex flex-col items-center">
                   <img
@@ -68,7 +66,7 @@ export default function Services() {
                     alt={item.heading}
                     className=" mb-5 group-hover:scale-115 duration-300"
                   />
-                <h3 className="font-inter font-extrabold text-[var(--color-headingColor)] text-2xl md:text-[25px] mb-2">
+                <h3 className="font-inter font-normal text-[var(--color-headingColor)] text-[18px] md:text-[20px] mb-2">
                     {item.heading}
                 </h3>
 
