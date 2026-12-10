@@ -39,48 +39,30 @@ export default function Services() {
     },
   ];
   return (
-    <>
-      <Container>
-        <div id="services" className="pt-[100px] w-screen md:w-full md:px-0 px-2">
-          <div className="text-center">
-            <h2 className="font-inter font-medium text-[28px] md:text-[45px] text-headingColor">
-              What I do
-            </h2>
-            <span
-              className="text-gradient glass-gradient-text font-poppins font-semibold text-[14px] mb-[40px]"
+    <Container>
+      <section id="services" className="portfolio-section services-section">
+        <header className="section-heading">
+          <span className="section-kicker">My Services</span>
+          <h2 className="section-title">What I do</h2>
+        </header>
+        <div className="service-grid">
+          {serviceData.map((item) => (
+            <article
+              data-aos={item.animation}
+              data-aos-duration={item.duration}
+              key={item.heading}
+              className="glass-card service-card"
             >
-              My Services
-            </span>
-          </div>
-          <div className="mt-10 flex md:flex-row flex-col gap-y-3 gap-x-5 duration-500">
-            {serviceData.map((item, i) => (
-              <div
-                data-aos={item.animation}
-                data-aos-duration={item.duration}
-                key={i}
-                className="glass-card p-5 flex flex-col items-center text-center overflow-hidden cursor-pointer group"
-              >
-                <div className="relative z-10 flex flex-col items-center">
-                  <img
-                    src={item.img.src}
-                    alt={item.heading}
-                    className=" mb-5 group-hover:scale-115 duration-300"
-                  />
-                <h3 className="font-inter font-normal text-[var(--color-headingColor)] text-[18px] md:text-[20px] mb-2">
-                    {item.heading}
-                </h3>
-
-                  <div className="w-full h-[1px] bg-[var(--color-borderColor)] my-4"></div>
-
-                  <p className="font-poppins text-[var(--color-detailsColor)] text-base md:text-[14px]">
-                    {item.details}
-                  </p>
-                </div>
+              <div className="service-icon">
+                <img src={item.img.src} alt="" aria-hidden="true" />
               </div>
-            ))}
-          </div>
+              <h3 className="service-title">{item.heading}</h3>
+              <div className="service-divider" />
+              <p className="service-description">{item.details}</p>
+            </article>
+          ))}
         </div>
-      </Container>
-    </>
+      </section>
+    </Container>
   );
 }

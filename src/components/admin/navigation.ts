@@ -1,4 +1,4 @@
-import { Activity, Archive, BriefcaseBusiness, FileText, LayoutDashboard, MessageSquare, Settings, Sparkles, UserRound, Wrench, type LucideIcon } from "lucide-react";
+import { Archive, BriefcaseBusiness, FileText, LayoutDashboard, MessageSquare, Settings, Sparkles, UserRound, Wrench, type LucideIcon } from "lucide-react";
 
 export type AdminNavigationItem = {
   label: string;
@@ -18,10 +18,11 @@ export const adminNavigation: readonly AdminNavigationItem[] = [
   { label: "Media Library", shortLabel: "ASSETS", icon: Archive, href: "/admin/assets", active: true },
   { label: "Contact Messages", shortLabel: "INBOX", icon: MessageSquare, href: "", active: false },
   { label: "Profile Settings", shortLabel: "PROFILE", icon: UserRound, href: "", active: false },
-  { label: "Social Links", shortLabel: "SOCIAL", icon: Activity, href: "", active: false },
+  { label: "Hero & Social", shortLabel: "HERO", icon: Settings, href: "/admin/settings/hero", active: true },
   { label: "System Settings", shortLabel: "SYSTEM", icon: Settings, href: "", active: false },
 ];
 
 export function isAdminNavigationItemActive(href: string, pathname: string) {
-  return pathname === href || (href === "/admin/projects" && pathname.startsWith("/admin/projects/"));
+  return pathname === href || (href === "/admin/projects" && pathname.startsWith("/admin/projects/")) ||
+    (href === "/admin/settings/hero" && pathname.startsWith("/admin/settings/hero/"));
 }

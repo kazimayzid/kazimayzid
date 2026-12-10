@@ -7,6 +7,9 @@ import { getDb } from "../src/server/db";
 import { getAdminEmails, getSingleAdminEmail, normalizeEmail, resolveAdminAccess } from "../src/server/admin-policy";
 import { rejectPublicSignup } from "../src/server/auth-routes";
 import { projectInputSchema, slugifyProjectTitle } from "../src/lib/projects/schema";
+import { defaultHeroSettings, heroSettingsUpdateSchema, parseHeroSettingValue, socialLinkInputSchema } from "../src/lib/hero-settings/schema";
+import { isPdfFile, isPrivateHeroCvStorageKey } from "../src/server/hero-cv";
+import { getCvDownloadName } from "../src/server/hero-settings";
 import { detectProjectImageType } from "../src/server/project-media";
 import { isSameOriginMutation } from "../src/server/request-security";
 import { MAX_ADMIN_PASSWORD_LENGTH, MIN_ADMIN_PASSWORD_LENGTH, SubmissionGate, submitPasswordResetRequest, validateAdminPassword } from "../src/lib/auth/password-reset";
@@ -263,6 +266,94 @@ test("project validation normalizes slugs, optional text, URLs, tags, and galler
     coverMediaId: "image-1",
     galleryImages: [{ mediaId: "image-1", altText: "Same image" }],
   }).success, false);
+});
+
+test("Hero settings default to the requested fixed Projects and CV actions", () => {
+  assert.deepEqual(parseHeroSettingValue({}), defaultHeroSettings);
+  assert.equal(defaultHeroSettings.primaryLabel, "View My Projects");
+  assert.equal(defaultHeroSettings.secondaryLabel, "Download CV");
+  assert.equal(defaultHeroSettings.currentCvResumeId, null);
+});
+
+test("social profile validation allows HTTPS and mailto but rejects unsafe destinations", () => {
+  const base = { label: "Portfolio", isVisible: true };
+  assert.equal(socialLinkInputSchema.safeParse({ ...base, platform: "github", url: "https://github.com/kazimayzid" }).success, true);
+  assert.equal(socialLinkInputSchema.safeParse({ ...base, platform: "email", url: "mailto:hello@example.com" }).success, true);
+  for (const url of ["javascript:alert(1)", "http://example.com", "data:text/html,hello", "https://user:pass@example.com"]) {
+    assert.equal(socialLinkInputSchema.safeParse({ ...base, platform: "website", url }).success, false, `${url} must be rejected`);
+  }
+  assert.equal(socialLinkInputSchema.safeParse({ ...base, platform: "email", url: "https://example.com" }).success, false);
+});
+
+test("Hero settings reject duplicate social profiles and discard custom CTA destinations", () => {
+  const profile = { platform: "github", label: "GitHub", url: "https://github.com/kazimayzid", isVisible: true };
+  const result = heroSettingsUpdateSchema.safeParse({
+    cta: { primaryLabel: "View My Projects", primaryVisible: true, secondaryLabel: "Download CV", secondaryVisible: true },
+    socialLinks: [profile, profile],
+  });
+  assert.equal(result.success, false);
+  assert.equal(heroSettingsUpdateSchema.safeParse({
+    cta: { primaryLabel: "Projects", primaryVisible: true, secondaryLabel: "Download CV", secondaryVisible: true },
+    socialLinks: [],
+  }).success, true);
+  const customDestination = heroSettingsUpdateSchema.safeParse({
+    cta: { primaryLabel: "Projects", primaryVisible: true, primaryUrl: "https://outside.example", secondaryLabel: "Download CV", secondaryVisible: true },
+    socialLinks: [],
+  });
+  assert.equal(customDestination.success, true);
+  if (customDestination.success) assert.equal("primaryUrl" in customDestination.data.cta, false);
+});
+
+test("CV upload validation checks extension, MIME type, and PDF signature", () => {
+  const validPdfHeader = new TextEncoder().encode("%PDF-1.7\n");
+  assert.equal(isPdfFile("Kazi CV.pdf", "application/pdf", validPdfHeader), true);
+  assert.equal(isPdfFile("Kazi CV.txt", "application/pdf", validPdfHeader), false);
+  assert.equal(isPdfFile("Kazi CV.pdf", "text/plain", validPdfHeader), false);
+  assert.equal(isPdfFile("Kazi CV.pdf", "application/pdf", new TextEncoder().encode("not a pdf")), false);
+  assert.equal(isPrivateHeroCvStorageKey("admin/owner-id/cv/9d8843d1-873e-45d1-a877-e49dbd3120ef.pdf"), true);
+  assert.equal(isPrivateHeroCvStorageKey("admin/owner-id/other/secret.pdf"), false);
+});
+
+test("CV download filenames cannot contain path components or header controls", () => {
+  assert.equal(getCvDownloadName("../CV.pdf"), "CV.pdf");
+  assert.equal(getCvDownloadName("name\r\n\".pdf"), "name___.pdf");
+  assert.equal(getCvDownloadName(null), "CV.pdf");
+});
+
+test("public CV route resolves only the configured active asset and has no storage-key input", async () => {
+  const [publicRoute, responseSource, heroSource] = await Promise.all([
+    readFile(new URL("../src/app/api/cv/download/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../src/server/hero-cv-response.ts", import.meta.url), "utf8"),
+    readFile(new URL("../src/server/hero-settings.ts", import.meta.url), "utf8"),
+  ]);
+  assert.match(publicRoute, /getConfiguredResume\(settings\.currentCvResumeId, true\)/);
+  assert.doesNotMatch(publicRoute, /searchParams|ListObjectsV2|key=/);
+  assert.match(responseSource, /Content-Disposition/);
+  assert.match(responseSource, /X-Content-Type-Options/);
+  assert.match(heroSource, /where: \{ isVisible: true \}/);
+});
+
+test("Hero settings mutations require the existing Admin session and same-origin request", async () => {
+  const [settingsRoute, cvRoute, fileRoute] = await Promise.all([
+    readFile(new URL("../src/app/api/admin/settings/hero/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../src/app/api/admin/settings/hero/cv/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../src/app/api/admin/settings/hero/cv/file/route.ts", import.meta.url), "utf8"),
+  ]);
+  for (const source of [settingsRoute, cvRoute]) {
+    assert.match(source, /isSameOriginMutation\(request\)/);
+    assert.match(source, /getAdminAccess\(\)/);
+  }
+  assert.match(fileRoute, /getAdminAccess\(\)/);
+});
+
+test("Hero CTA uses the fixed Projects section and the dedicated CV download endpoint", async () => {
+  const banner = await readFile(new URL("../src/components/banner/Banner.jsx", import.meta.url), "utf8");
+  const migration = await readFile(new URL("../prisma/migrations/20261210000000_seed_hero_social_links/migration.sql", import.meta.url), "utf8");
+  assert.match(banner, /href: "#projects"/);
+  assert.match(banner, /href: "\/api\/cv\/download"/);
+  assert.match(migration, /ON CONFLICT \("platform", "label"\) DO NOTHING/);
+  assert.match(migration, /https:\/\/github\.com\/kazimayzid/);
+  assert.match(migration, /https:\/\/www\.linkedin\.com\/in\/kazi-mayzid-46903733b/);
 });
 
 test("project uploads verify JPEG, PNG, and WebP file signatures", () => {

@@ -1,66 +1,26 @@
-import { Github, Linkedin } from "lucide-react";
+import { createElement } from "react";
 import Container from "../container/Container";
 import whatsApp from "../../assets/whatsapp.png";
 import gmail from "../../assets/gmail.png";
+import { portfolioSocialLinks } from "../../data/portfolio-links";
+
 export default function Footer() {
-  const links = [
-    {
-      icon: Github,
-      link: "https://github.com/kazimayzid",
-    },
-    {
-      icon: Linkedin,
-      link: "https://www.linkedin.com/in/kazi-mayzid-46903733b",
-    },
-  ];
-
   return (
-    <footer className="glass-header border-t py-6">
+    <footer className="portfolio-footer">
       <Container>
-        <div
-          data-aos="fade-up"
-          className="flex flex-col md:flex-row items-center justify-center md:justify-between gap-4 w-screen md:w-full"
-        >
-          <span className="hidden md:block text-navtext text-sm md:text-base font-poppins">
-            © 2025 All rights reserved to Kazi Mayzid.
-          </span>
-
-          <div>
-            <div className="flex gap-4 items-center justify-center md:justify-start">
-              {links.map((item, i) => {
-                const Icon = item.icon;
-                return (
-                  <a
-                    key={i}
-                    href={item.link}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="glass-button glass-control text-headingColor p-2 duration-300"
-                  >
-                  <Icon size={20} aria-hidden="true" />
-                  <span className="sr-only">{item.icon === Github ? "GitHub profile" : "LinkedIn profile"}</span>
-                  </a>
-                );
-              })}
-            </div>
-            <div className="mt-2 flex flex-col justify-center items-center md:items-start">
-              <div className="flex items-center gap-x-2">
-                <img src={whatsApp.src} alt="" aria-hidden="true" className="w-[25px] h-[25px]" />
-                <p className="font-inter font-normal text-[16px] text-headingColor">
-                  <a href="tel:+8801314033280" className="focus-visible:outline-2">01314033280</a>
-                </p>
-              </div>
-              <div className="flex items-center gap-x-2">
-                <img src={gmail.src} alt="" aria-hidden="true" className="w-[20px] h-[20px]" />
-                <p className="font-inter font-normal text-[16px] text-headingColor">
-                  <a href="mailto:kazimayzid.dev@gmail.com" className="focus-visible:outline-2">kazimayzid.dev@gmail.com</a>
-                </p>
-              </div>
-            </div>
+        <div data-aos="fade-up" className="footer-inner">
+          <span className="footer-copyright">© 2025 All rights reserved to Kazi Mayzid.</span>
+          <div className="footer-socials" aria-label="Social profiles">
+            {portfolioSocialLinks.map(({ icon, href, label }) => (
+              <a key={label} href={href} target="_blank" rel="noopener noreferrer" aria-label={`${label} profile`}>
+                {createElement(icon, { size: 18, "aria-hidden": "true" })}
+              </a>
+            ))}
           </div>
-          <span className="block md:hidden text-navtext text-sm md:text-base font-poppins">
-            © 2025 All rights reserved to Kazi Mayzid.
-          </span>
+          <div className="footer-contact">
+            <a href="tel:+8801314033280"><img src={whatsApp.src} alt="" aria-hidden="true" />01314033280</a>
+            <a href="mailto:kazimayzid.dev@gmail.com"><img src={gmail.src} alt="" aria-hidden="true" />kazimayzid.dev@gmail.com</a>
+          </div>
         </div>
       </Container>
     </footer>

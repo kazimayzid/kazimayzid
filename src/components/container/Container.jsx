@@ -1,5 +1,3 @@
 export default function Container ({children}) {
-    return <>
-      <div className="md:w-[1270px] mx-auto">{children}</div>
-    </>
+    return <div className="mx-auto w-full max-w-[1270px] px-4 sm:px-6 lg:px-8">{children}</div>;
 }

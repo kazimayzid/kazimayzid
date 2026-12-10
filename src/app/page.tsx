@@ -7,22 +7,20 @@ import Navbar from "../components/navbar/Navbar";
 import Projects from "../components/projects/Projects";
 import Scroll from "../components/scroll/Scroll";
 import Services from "../components/services/Services";
+import PublicHudBackground from "../components/background/PublicHudBackground";
 import { getPublishedProjects } from "@/server/project-data";
+import { getPublicHeroSettings } from "@/server/hero-settings";
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const projects = await getPublishedProjects();
+  const [projects, heroSettings] = await Promise.all([getPublishedProjects(), getPublicHeroSettings()]);
   return (
     <main className="portfolio-site">
-      <div aria-hidden="true" className="portfolio-glows">
-        <div className="glass-glow" />
-        <div className="glass-glow" />
-        <div className="glass-glow" />
-      </div>
+      <PublicHudBackground />
       <div className="portfolio-content">
         <Navbar />
-        <Banner />
+        <Banner settings={heroSettings} />
         <About />
         <Scroll />
         <Projects projects={projects} />

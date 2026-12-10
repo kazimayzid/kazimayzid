@@ -12,15 +12,15 @@ const outfit = Outfit({
   display: "swap",
 });
 
-const themeInitialization = `try { var theme = localStorage.getItem("portfolio-theme"); document.documentElement.setAttribute("data-theme", theme === "dark" ? "dark" : "light"); } catch (_) { document.documentElement.setAttribute("data-theme", "light"); }`;
+const themeInitialization = `try { var storedTheme = localStorage.getItem("portfolio-theme"); var fallbackTheme = location.pathname === "/" ? "dark" : "light"; var theme = storedTheme === "dark" || storedTheme === "light" ? storedTheme : fallbackTheme; document.documentElement.setAttribute("data-theme", theme); } catch (_) { document.documentElement.setAttribute("data-theme", location.pathname === "/" ? "dark" : "light"); }`;
 
 export const metadata: Metadata = {
-  title: "Kazi Mayzid | MERN Stack Developer",
+  title: "Kazi Mayzid | Full Stack Developer",
   description:
     "Portfolio of Kazi Mayzid, a developer building modern and responsive web applications.",
   icons: { icon: "/favicon.ico" },
   openGraph: {
-    title: "Kazi Mayzid | MERN Stack Developer",
+    title: "Kazi Mayzid | Full Stack Developer",
     description:
       "Portfolio of Kazi Mayzid, a developer building modern and responsive web applications.",
     type: "website",
@@ -31,7 +31,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" data-theme="light" suppressHydrationWarning>
+    <html lang="en" data-theme="dark" suppressHydrationWarning>
       <body className={outfit.variable}>
         <Script id="portfolio-theme-init" strategy="beforeInteractive">
           {themeInitialization}

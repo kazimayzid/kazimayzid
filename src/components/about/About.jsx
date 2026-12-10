@@ -2,52 +2,47 @@ import Container from "../container/Container";
 
 export default function About() {
   return (
-    <>
-      <Container>
-        <div
+    <Container>
+        <section
         id="about"
           data-aos="fade-up"
-          className="flex flex-col w-screen md:w-full items-center md:mt-[95px] pb-[110px]"
+          className="portfolio-section about-section"
         >
-          <h2 className="font-inter font-medium text-[28px] md:text-[45px] text-headingColor">
-            About Me
-          </h2>
-          <p className="text-gradient glass-gradient-text font-poppins font-semibold text-[14px] mb-[40px]">
-            Get to know me
-          </p>
-          <div className="flex flex-col justify-center items-center">
-            <span className="font-inter font-medium text-[14px] md:text-[17px] leading-[25px] sm:leading-[30px] text-detailsColor text-center max-w-[90%] sm:max-w-[790px]">
+          <header className="section-heading">
+            <span className="section-kicker">Get to know me</span>
+            <h2 className="section-title">About Me</h2>
+          </header>
+          <div className="about-copy">
+            <p>
               I’m Kazi Mayzid, a passionate MERN Stack Developer focused on
               building modern, responsive, and scalable web applications.
               Skilled in MongoDB, Express.js, React.js, and Node.js, I enjoy
               working across the full stack to deliver seamless digital
               experiences.
-            </span>
-            <span className="font-inter font-medium text-[14px] md:text-[17px] leading-[25px] sm:leading-[30px] text-detailsColor text-center max-w-[90%] sm:max-w-[790px] my-1">
+            </p>
+            <p>
               On the front end, I create clean, interactive interfaces with
               React, often styled using TailwindCSS and managed with Redux. On
               the back end, I rely on Node.js and Express.js to develop robust
               APIs, handle authentication, and ensure efficient server
               performance. With MongoDB, I design flexible and scalable
               databases to keep applications fast and reliable.
-            </span>
-
-            <span className="font-inter font-medium text-[14px] md:text-[17px] leading-[25px] sm:leading-[30px] text-detailsColor text-center max-w-[90%] sm:max-w-[790px]">
+            </p>
+            <p>
               I’ve worked on projects like e-commerce sites, real-time chat
               apps, and portfolio platforms, which sharpened my skills in
               authentication, deployment, and system design. Beyond coding, I
               value problem-solving, teamwork, and continuous learning. My
               ultimate goal is to create impactful solutions that combine
               creativity, functionality, and performance.
-            </span>
+            </p>
           </div>
-          <div>
-          <button type="button" disabled title="Resume download is not available yet" className="glass-button glass-button-secondary font-inter font-medium text-[15px] px-[18px] py-[13px] mt-[40px] opacity-70 cursor-not-allowed">
+          <div className="resume-control">
+            <button type="button" disabled title="Resume download is not available yet" className="glass-button glass-button-secondary px-[18px] py-[13px] font-medium">
               Download Resume
             </button>
           </div>
-        </div>
-      </Container>
-    </>
+        </section>
+    </Container>
   );
 }
