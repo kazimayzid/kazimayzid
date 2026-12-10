@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "lenis/dist/lenis.css";
 
 @theme {
   --font-poppins: var(--font-outfit), 'Segoe UI', system-ui, sans-serif;
@@ -121,7 +122,6 @@ html[data-theme="light"] .portfolio-site {
   box-sizing: border-box;
   margin-inline: auto;
   padding: clamp(58px, 7.2vw, 104px) clamp(14px, 2.2vw, 28px);
-  scroll-margin-top: calc(var(--portfolio-command-height, 96px) + env(safe-area-inset-top) + 18px);
 }
 
 .section-heading { max-width: 760px; margin: 0 auto clamp(28px, 4vw, 50px); text-align: center; }
@@ -155,9 +155,7 @@ html[data-theme="light"] .portfolio-site {
 .portfolio-site .glass-button { box-sizing: border-box; }
 
 .about-copy { display: grid; gap: 17px; max-width: 850px; margin-inline: auto; padding: clamp(22px, 4vw, 42px); border: 1px solid var(--glass-border); border-radius: var(--radius-card); background: color-mix(in srgb, var(--glass-surface) 82%, transparent); color: var(--secondary-text); font-size: 15px; line-height: 1.9; box-shadow: inset 0 1px 0 rgba(255,255,255,.03); }
-.about-copy p { margin: 0; }
-.resume-control { display: flex; justify-content: center; margin-top: 24px; }
-.resume-control button { margin: 0; opacity: .65; }
+.about-copy p { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
 
 .skill-marquee { overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); }
 .skills-showcase { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.25fr); align-items: center; gap: clamp(22px, 4vw, 56px); }
@@ -258,8 +256,9 @@ html[data-theme="light"] .portfolio-site {
 .portfolio-site .portfolio-mobile-menu a[aria-current="location"] { color: var(--accent); background: var(--active-surface); }
 
 .portfolio-site .glass-tag,.portfolio-site .glass-control,.portfolio-site .glass-button { color-scheme: inherit; }
-.portfolio-site [id="banner"],.portfolio-site [id="about"],.portfolio-site [id="skills"],.portfolio-site [id="projects"],.portfolio-site [id="services"],.portfolio-site [id="contact"] { scroll-margin-top: calc(var(--portfolio-command-height,96px) + env(safe-area-inset-top) + 18px); }
-html:has(.portfolio-site) { scroll-behavior: smooth; --portfolio-command-height: 96px; scroll-padding-top: calc(var(--portfolio-command-height) + env(safe-area-inset-top) + 18px); }
+html:has(.portfolio-site) { --accent: #9fc0ee; --portfolio-command-height: 96px; scroll-padding-top: calc(var(--portfolio-command-height) + env(safe-area-inset-top) + 18px); }
+html[data-theme="light"]:has(.portfolio-site) { --accent: #5b83b1; }
+.public-scroll-progress { position: fixed; z-index: 100; top: 0; right: 0; left: 0; width: auto; max-width: none; height: 2px; margin: 0; border-radius: 0; transform-origin: left center; pointer-events: none; background: var(--accent); box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 72%, transparent); }
 @keyframes command-flare-drift-one { to { transform: translateX(84px); } }
 @keyframes command-flare-drift-two { to { transform: translateX(-62px); } }
 
@@ -318,7 +317,6 @@ html:has(.portfolio-site) { scroll-behavior: smooth; --portfolio-command-height:
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html:has(.portfolio-site) { scroll-behavior: auto !important; }
   .portfolio-site *,
   .portfolio-site *::before,
   .portfolio-site *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }

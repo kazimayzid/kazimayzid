@@ -38,9 +38,10 @@
   z-index: 2;
   display: grid;
   min-height: inherit;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "copy";
+  grid-template-columns: minmax(0, 1.2fr) minmax(270px, .8fr);
+  grid-template-areas: "copy portrait";
   align-items: center;
+  gap: clamp(20px, 3vw, 44px);
   padding: var(--hero-top-spacing) clamp(24px, 5.2vw, 76px) 72px;
 }
 
@@ -48,10 +49,33 @@
   z-index: 2;
   grid-area: copy;
   min-width: 0;
-  width: min(100%, 1020px);
+  width: min(100%, 760px);
   margin-inline: auto;
   color: var(--text);
   text-align: left;
+}
+
+.portrait {
+  position: relative;
+  z-index: 2;
+  grid-area: portrait;
+  display: grid;
+  width: min(100%, 440px);
+  height: min(73vh, 540px);
+  min-height: 340px;
+  justify-self: end;
+  align-self: center;
+  place-items: center;
+}
+
+.canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transform: perspective(1200px) rotateY(var(--portrait-yaw, -14deg));
+  transform-origin: center;
+  filter: drop-shadow(0 0 24px color-mix(in srgb, var(--accent) 17%, transparent));
 }
 
 .headline {
@@ -186,10 +210,14 @@
   align-items: center;
   justify-content: center;
   color: var(--mute);
-  transition: color .2s ease, border-color .2s ease, background-color .2s ease;
+  transition: color .3s ease, border-color .3s ease, background-color .3s ease, box-shadow .3s ease, text-shadow .3s ease, transform .3s ease;
 }
 .socialLinks a { width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 50%; background: var(--surface-control); }
 .socialLinks a:hover,.scrollHint:hover { color: var(--accent); }
+.scrollHint:hover { text-shadow: 0 0 10px color-mix(in srgb, var(--accent) 35%, transparent); transform: translateY(-2px); }
+.scrollHint svg { transition: filter .3s ease, transform .3s ease; }
+.scrollHint:hover svg { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 55%, transparent)); transform: translateX(4px); }
+.scrollHint:active { transform: scale(.98); }
 .socialLinks a:focus-visible,.scrollHint:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
 .scrollHint { gap: 8px; font-size: 10px; letter-spacing: .17em; text-decoration: none; text-transform: uppercase; }
 
@@ -208,6 +236,14 @@
   mask-image: var(--hero-horizontal-mask), var(--hero-vertical-mask);
   mask-repeat: no-repeat;
   mask-composite: intersect;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scrollHint,
+  .scrollHint svg,
+  .scrollHint:hover,
+  .scrollHint:hover svg,
+  .scrollHint:active { transition-duration: .01ms; transform: none; }
 }
 
 .flutedGlass {
@@ -268,6 +304,7 @@
   .heroGrid { padding-inline: 28px; }
   .headline { font-size: clamp(42px, 7vw, 64px); }
   .introduction { font-size: 15px; }
+  .portrait { width: min(100%, 360px); height: min(66vh, 470px); min-height: 300px; }
 }
 
 @media (max-width: 800px) {
@@ -275,7 +312,7 @@
   .heroGrid {
     min-height: 0;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "copy";
+    grid-template-areas: "copy" "portrait";
     padding: var(--hero-top-spacing) 24px 36px;
   }
   .copy { text-align: center; }
@@ -283,6 +320,7 @@
   .introduction { min-height: 9em; margin-inline: auto; }
   .actions { justify-content: center; }
   .heroMeta { margin-inline: auto; }
+  .portrait { width: min(72vw, 330px); height: min(82vw, 380px); min-height: 250px; justify-self: center; margin-top: -24px; margin-bottom: -18px; }
   .flutedGlass { top: auto; width: 100%; height: 57%; }
   .fold { width: 62%; opacity: .38; }
 }

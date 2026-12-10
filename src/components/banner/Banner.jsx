@@ -5,6 +5,7 @@ import { motion } from "motion/react";
 import { Typewriter } from "react-simple-typewriter";
 import { ArrowDown, Facebook, Github, Globe, Instagram, Link2, Linkedin, Mail, Twitter, Youtube } from "lucide-react";
 import FlutedGlass from "./FlutedGlass";
+import ParticlePortrait from "./ParticlePortrait";
 import styles from "./Banner.module.css";
 
 const introduction = "A curious and driven individual passionate about technology and digital innovation. I enjoy learning, solving problems, and creating meaningful solutions. Adaptable and collaborative, I thrive in dynamic environments and strive for growth and excellence in every project I take on, always aiming to make a positive impact....";
@@ -55,7 +56,7 @@ export default function Banner({ settings }) {
     }),
   ) : null;
   const heroMeta = createElement(motion.div, { className: styles.heroMeta, variants: copyItem },
-    createElement("a", { className: styles.scrollHint, href: "#about" },
+    createElement("a", { className: styles.scrollHint, href: "#projects" },
       createElement("span", null, "Explore the work"),
       createElement(ArrowDown, { size: 15, "aria-hidden": "true" }),
     ),
@@ -97,6 +98,7 @@ export default function Banner({ settings }) {
 
       <div className={styles.heroGrid}>
         {heroCopy}
+        <ParticlePortrait className={styles.portrait} />
       </div>
     </section>
   );

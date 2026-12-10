@@ -14,7 +14,6 @@ const navLinks = [
   { label: "Services", id: "services", icon: Wrench },
   { label: "Contact", id: "contact", icon: Mail },
 ];
-
 export default function Navbar() {
   const [show, setShow] = useState(false);
   const [activeId, setActiveId] = useState("banner");

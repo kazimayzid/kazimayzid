@@ -13,6 +13,8 @@ import { getCvDownloadName } from "../src/server/hero-settings";
 import { detectProjectImageType } from "../src/server/project-media";
 import { isSameOriginMutation } from "../src/server/request-security";
 import { MAX_ADMIN_PASSWORD_LENGTH, MIN_ADMIN_PASSWORD_LENGTH, SubmissionGate, submitPasswordResetRequest, validateAdminPassword } from "../src/lib/auth/password-reset";
+import { ABOUT_CONTENT_KEY, aboutContentSchema, aboutMutationSchema, defaultAboutContent } from "../src/lib/about/schema";
+import { getPublicAboutContent, saveAboutContent } from "../src/server/about-content";
 
 test("server environment accepts pooled and optional direct PostgreSQL URLs", () => {
   assert.deepEqual(
@@ -354,6 +356,150 @@ test("Hero CTA uses the fixed Projects section and the dedicated CV download end
   assert.match(migration, /ON CONFLICT \("platform", "label"\) DO NOTHING/);
   assert.match(migration, /https:\/\/github\.com\/kazimayzid/);
   assert.match(migration, /https:\/\/www\.linkedin\.com\/in\/kazi-mayzid-46903733b/);
+});
+
+test("About cleanup, Hero projects CTA, and public Lenis scrolling stay correctly scoped", async () => {
+  const [about, homePage, adminLayout, lenisRoot, navbar, backToTop, banner, projects, heroStyles, progress, styles] = await Promise.all([
+    readFile(new URL("../src/components/about/About.jsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/app/page.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/app/admin/layout.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/scroll/PublicLenisRoot.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/navbar/Navbar.jsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/backToTop/BackToTop.jsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/banner/Banner.jsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/projects/Projects.jsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/banner/Banner.module.css", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/scroll/PublicScrollProgress.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/index.css", import.meta.url), "utf8"),
+  ]);
+
+  assert.doesNotMatch(about, /Download Resume|resume-control/);
+  assert.match(about, /content\.sectionLabel/);
+  assert.match(about, /content\.heading/);
+  assert.match(about, /content\.paragraphs\.map/);
+  assert.match(homePage, /<PublicLenisRoot>/);
+  assert.doesNotMatch(adminLayout, /PublicLenisRoot|ReactLenis/);
+  assert.match(lenisRoot, /options=\{\{ autoRaf: false, anchors: true, respectReducedMotion: true \}\}/);
+  assert.match(lenisRoot, /frame\.setup\(updateLenis, true\)/);
+  assert.match(lenisRoot, /cancelFrame\(updateLenis\)/);
+  assert.match(homePage, /<PublicScrollProgress\s*\/>\s*<main className="portfolio-site">/);
+  assert.match(progress, /useScroll\(\)/);
+  assert.match(progress, /useTransform\(scrollYProgress, \[0, 1\], \["scaleX\(0\)", "scaleX\(1\)"\]\)/);
+  assert.match(progress, /className="public-scroll-progress"/);
+  assert.doesNotMatch(navbar, /PublicScrollProgress|portfolio-scroll-progress/);
+  assert.match(banner, /className: styles\.scrollHint, href: "#projects"/);
+  assert.match(banner, /href: "#projects", className: styles\.primaryAction/);
+  assert.match(projects, /id="projects"/);
+  assert.match(heroStyles, /\.scrollHint:hover\s*\{[^}]*translateY\(-2px\)/);
+  assert.match(heroStyles, /\.scrollHint:hover svg\s*\{[^}]*translateX\(4px\)/);
+  assert.match(heroStyles, /\.scrollHint:active\s*\{[^}]*scale\(\.98\)/);
+  assert.match(heroStyles, /prefers-reduced-motion:\s*reduce/);
+  assert.match(backToTop, /if \(lenis\) lenis\.scrollTo\(0\)/);
+  assert.match(styles, /scroll-padding-top:/);
+  assert.doesNotMatch(styles, /scroll-behavior:\s*smooth/);
+  assert.match(styles, /\.public-scroll-progress\s*\{[^}]*position: fixed;[^}]*z-index: 100;[^}]*top: 0;[^}]*right: 0;[^}]*left: 0;[^}]*width: auto;[^}]*max-width: none;[^}]*height: 2px/);
+});
+
+test("public About content queries only the published version and preserves paragraph order", async () => {
+  const publishedContent = {
+    sectionLabel: "A real label",
+    heading: "A real heading",
+    paragraphs: ["First paragraph\nwith a line break.", "Second paragraph."],
+  };
+  let storedValue: unknown = null;
+  const client = {
+    $queryRaw: async (_query: TemplateStringsArray, key: string) => {
+      assert.equal(key, ABOUT_CONTENT_KEY);
+      if (storedValue === null) return [];
+      return [{ published: (storedValue as { published?: unknown }).published ?? null }];
+    },
+    siteSetting: {
+      findUnique: async () => storedValue === null ? null : { value: storedValue },
+      upsert: async ({ where, create, update }: { where: { key: string }; create: { key: string; value: unknown }; update: { value: unknown } }) => {
+        assert.equal(where.key, ABOUT_CONTENT_KEY);
+        assert.equal(create.key, ABOUT_CONTENT_KEY);
+        storedValue = update.value;
+        return {};
+      },
+    },
+  } as unknown as NonNullable<Parameters<typeof getPublicAboutContent>[0]>;
+
+  const serverSource = await readFile(new URL("../src/server/about-content.ts", import.meta.url), "utf8");
+  const publicGetter = serverSource.match(/export async function getPublicAboutContent[\s\S]*?export async function getAdminAboutContent/)?.[0] ?? "";
+  assert.match(publicGetter, /SELECT "value" -> 'published'/);
+  assert.doesNotMatch(publicGetter, /draft/);
+  assert.deepEqual(await getPublicAboutContent(client), defaultAboutContent);
+  storedValue = { published: null, draft: publishedContent };
+  assert.deepEqual(await getPublicAboutContent(client), defaultAboutContent);
+  storedValue = { published: publishedContent, draft: null };
+  assert.deepEqual(await getPublicAboutContent(client), publishedContent);
+});
+
+test("About draft saves preserve the public version, while publish replaces it", async () => {
+  let storedValue: unknown = null;
+  const client = {
+    $queryRaw: async (_query: TemplateStringsArray, key: string) => {
+      assert.equal(key, ABOUT_CONTENT_KEY);
+      if (storedValue === null) return [];
+      return [{ published: (storedValue as { published?: unknown }).published ?? null }];
+    },
+    siteSetting: {
+      findUnique: async () => storedValue === null ? null : { value: storedValue },
+      upsert: async ({ where, create, update }: { where: { key: string }; create: { key: string; value: unknown }; update: { value: unknown } }) => {
+        assert.equal(where.key, ABOUT_CONTENT_KEY);
+        assert.equal(create.key, ABOUT_CONTENT_KEY);
+        storedValue = update.value;
+        return {};
+      },
+    },
+  } as unknown as NonNullable<Parameters<typeof getPublicAboutContent>[0]> & NonNullable<Parameters<typeof saveAboutContent>[2]>;
+  const firstPublished = { sectionLabel: "Label", heading: "Heading", paragraphs: ["Published text"] };
+  const draft = { ...firstPublished, paragraphs: ["Draft text"] };
+
+  await saveAboutContent(firstPublished, "PUBLISH", client);
+  await saveAboutContent(draft, "DRAFT", client);
+  assert.deepEqual(storedValue, { published: firstPublished, draft });
+  assert.deepEqual(await getPublicAboutContent(client), firstPublished);
+
+  await saveAboutContent(draft, "PUBLISH", client);
+  assert.deepEqual(storedValue, { published: draft, draft: null });
+  assert.deepEqual(await getPublicAboutContent(client), draft);
+
+  await saveAboutContent(draft, "UNPUBLISH", client);
+  assert.deepEqual(storedValue, { published: null, draft });
+  assert.deepEqual(await getPublicAboutContent(client), defaultAboutContent);
+});
+
+test("About server validation rejects empty and oversized content and protects writes", async () => {
+  assert.equal(aboutContentSchema.safeParse({ ...defaultAboutContent, paragraphs: [] }).success, false);
+  assert.equal(aboutContentSchema.safeParse({ ...defaultAboutContent, paragraphs: [" "] }).success, false);
+  assert.equal(aboutContentSchema.safeParse({ ...defaultAboutContent, paragraphs: ["x".repeat(3001)] }).success, false);
+  assert.equal(aboutContentSchema.safeParse({ ...defaultAboutContent, paragraphs: Array.from({ length: 13 }, () => "paragraph") }).success, false);
+  assert.equal(aboutMutationSchema.safeParse({ intent: "PUBLISH", content: defaultAboutContent, extra: "html" }).success, false);
+
+  const [route, adminPage, navigation, manager, migration] = await Promise.all([
+    readFile(new URL("../src/app/api/admin/settings/about/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../src/app/admin/settings/about/page.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/admin/navigation.ts", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/admin/AboutSettingsManager.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../prisma/migrations/20261211000000_seed_about_content/migration.sql", import.meta.url), "utf8"),
+  ]);
+  assert.ok(route.indexOf("isSameOriginMutation(request)") < route.indexOf("getAdminAccess()"));
+  assert.ok(route.indexOf("getAdminAccess()") < route.indexOf("saveAboutContent("));
+  assert.match(route, /aboutMutationSchema\.safeParse\(payload\)/);
+  assert.match(route, /revalidatePath\("\/"\)/);
+  assert.ok(adminPage.indexOf("requireAdmin()") < adminPage.indexOf("getAdminAboutContent()"));
+  assert.match(navigation, /href: "\/admin\/settings\/about"/);
+  assert.match(manager, /ADD PARAGRAPH/);
+  assert.match(manager, /Delete paragraph/);
+  assert.match(manager, /Move paragraph/);
+  assert.match(manager, /Section label/);
+  assert.match(manager, /Section heading/);
+  assert.match(manager, /SAVE DRAFT/);
+  assert.match(manager, /PUBLISH/);
+  assert.match(manager, /UNPUBLISH/);
+  assert.match(migration, /ON CONFLICT \("key"\) DO NOTHING/);
+  assert.match(migration, /I’m Kazi Mayzid/);
 });
 
 test("project uploads verify JPEG, PNG, and WebP file signatures", () => {

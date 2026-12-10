@@ -3,9 +3,11 @@
 import { ChevronUp } from "lucide-react";
 import Container from "../container/Container";
 import { useEffect, useState } from "react";
+import { useLenis } from "lenis/react";
 
 export default function BackToTop() {
   const [isVisible, setIsVisible] = useState(false);
+  const lenis = useLenis();
 
   useEffect(() => {
     const topButton = () => {
@@ -20,10 +22,8 @@ export default function BackToTop() {
     return () => window.removeEventListener("scroll", topButton);
   }, []);
   const scrollToTop = () => {
-    window.scrollTo({
-      top: 0,
-      behavior: "smooth",
-    });
+    if (lenis) lenis.scrollTo(0);
+    else window.scrollTo({ top: 0, behavior: "smooth" });
   };
   return (
     <>

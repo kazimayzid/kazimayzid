@@ -10,25 +10,35 @@ import Services from "../components/services/Services";
 import PublicHudBackground from "../components/background/PublicHudBackground";
 import { getPublishedProjects } from "@/server/project-data";
 import { getPublicHeroSettings } from "@/server/hero-settings";
+import { getPublicAboutContent } from "@/server/about-content";
+import PublicLenisRoot from "@/components/scroll/PublicLenisRoot";
+import PublicScrollProgress from "@/components/scroll/PublicScrollProgress";
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const [projects, heroSettings] = await Promise.all([getPublishedProjects(), getPublicHeroSettings()]);
+  const [projects, heroSettings, aboutContent] = await Promise.all([
+    getPublishedProjects(),
+    getPublicHeroSettings(),
+    getPublicAboutContent(),
+  ]);
   return (
-    <main className="portfolio-site">
-      <PublicHudBackground />
-      <div className="portfolio-content">
-        <Navbar />
-        <Banner settings={heroSettings} />
-        <About />
-        <Scroll />
-        <Projects projects={projects} />
-        <Services />
-        <ContactMe />
-        <Footer />
-        <BackToTop />
-      </div>
-    </main>
+    <PublicLenisRoot>
+      <PublicScrollProgress />
+      <main className="portfolio-site">
+        <PublicHudBackground />
+        <div className="portfolio-content">
+          <Navbar />
+          <Banner settings={heroSettings} />
+          <About content={aboutContent} />
+          <Scroll />
+          <Projects projects={projects} />
+          <Services />
+          <ContactMe />
+          <Footer />
+          <BackToTop />
+        </div>
+      </main>
+    </PublicLenisRoot>
   );
 }

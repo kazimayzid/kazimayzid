@@ -19,10 +19,12 @@ export const adminNavigation: readonly AdminNavigationItem[] = [
   { label: "Contact Messages", shortLabel: "INBOX", icon: MessageSquare, href: "", active: false },
   { label: "Profile Settings", shortLabel: "PROFILE", icon: UserRound, href: "", active: false },
   { label: "Hero & Social", shortLabel: "HERO", icon: Settings, href: "/admin/settings/hero", active: true },
+  { label: "About Content", shortLabel: "ABOUT", icon: UserRound, href: "/admin/settings/about", active: true },
   { label: "System Settings", shortLabel: "SYSTEM", icon: Settings, href: "", active: false },
 ];
 
 export function isAdminNavigationItemActive(href: string, pathname: string) {
   return pathname === href || (href === "/admin/projects" && pathname.startsWith("/admin/projects/")) ||
-    (href === "/admin/settings/hero" && pathname.startsWith("/admin/settings/hero/"));
+    (href === "/admin/settings/hero" && pathname.startsWith("/admin/settings/hero/")) ||
+    (href === "/admin/settings/about" && pathname.startsWith("/admin/settings/about/"));
 }
