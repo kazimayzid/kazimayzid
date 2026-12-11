@@ -44,6 +44,7 @@ function projectData(input: ProjectInput) {
   return {
     title: input.title,
     slug: input.slug,
+    category: input.category,
     shortDescription: input.shortDescription,
     fullDescription: input.fullDescription,
     liveUrl: input.liveUrl,

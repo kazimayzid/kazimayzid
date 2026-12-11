@@ -81,6 +81,7 @@ model Project {
   id              String        @id @default(cuid())
   title           String
   slug            String        @unique
+  category        String        @default("General")
   shortDescription String?
   fullDescription String?
   coverMediaId    String?

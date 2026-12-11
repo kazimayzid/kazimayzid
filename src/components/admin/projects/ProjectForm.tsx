@@ -11,6 +11,7 @@ type InitialProject = {
   id: string;
   title: string;
   slug: string;
+  category: string;
   shortDescription: string | null;
   fullDescription: string | null;
   liveUrl: string | null;
@@ -30,6 +31,7 @@ export default function ProjectForm({ project }: Props) {
   const router = useRouter();
   const [title, setTitle] = useState(project?.title ?? "");
   const [slug, setSlug] = useState(project?.slug ?? "");
+  const [category, setCategory] = useState(project?.category ?? "General");
   const [slugEdited, setSlugEdited] = useState(Boolean(project));
   const [shortDescription, setShortDescription] = useState(project?.shortDescription ?? "");
   const [fullDescription, setFullDescription] = useState(project?.fullDescription ?? "");
@@ -59,6 +61,7 @@ export default function ProjectForm({ project }: Props) {
     const body = {
       title,
       slug,
+      category,
       shortDescription,
       fullDescription,
       liveUrl,
@@ -104,6 +107,9 @@ export default function ProjectForm({ project }: Props) {
           <label className="block text-xs text-cyan-50">Slug <span aria-hidden="true">*</span>
             <input className="hud-input mt-2" required maxLength={80} pattern="[a-z0-9]+(-[a-z0-9]+)*" value={slug} onChange={(event) => { setSlugEdited(true); setSlug(event.target.value.toLowerCase()); }} />
             <button type="button" className="mt-2 text-cyan-200 underline" onClick={() => { setSlug(slugifyProjectTitle(title)); setSlugEdited(false); }}>Generate from title</button>
+          </label>
+          <label className="block text-xs text-cyan-50">Category <span aria-hidden="true">*</span>
+            <input className="hud-input mt-2" required maxLength={60} value={category} onChange={(event) => setCategory(event.target.value)} placeholder="Web application" />
           </label>
           <label className="block text-xs text-cyan-50 md:col-span-2">Short description
             <textarea className="hud-input mt-2 min-h-24 resize-y" maxLength={500} value={shortDescription} onChange={(event) => setShortDescription(event.target.value)} />

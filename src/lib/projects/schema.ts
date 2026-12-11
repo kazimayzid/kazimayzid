@@ -27,6 +27,7 @@ export const projectInputSchema = z.object({
   slug: z.string().trim().min(1, "Slug is required.").max(80)
     .transform((value) => value.toLowerCase())
     .refine((value) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value), "Use lowercase letters, numbers, and hyphens in the slug."),
+  category: z.string().trim().min(1, "Category is required.").max(60).default("General"),
   shortDescription: nullableText(500),
   fullDescription: nullableText(10_000),
   liveUrl: nullableHttpUrl,

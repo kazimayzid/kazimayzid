@@ -1,21 +1,11 @@
 "use client";
 
 import { createElement, useEffect, useState } from "react";
-import { BriefcaseBusiness, House, Mail, Menu, Sparkles, UserRound, Wrench, X } from "lucide-react";
 import logo from "../../assets/logo.png";
 import ThemeToggle from "./ThemeToggle";
-import { portfolioSocialLinks } from "../../data/portfolio-links";
-
-const navLinks = [
-  { label: "Home", id: "banner", icon: House },
-  { label: "About", id: "about", icon: UserRound },
-  { label: "Skills", id: "skills", icon: Sparkles },
-  { label: "Projects", id: "projects", icon: BriefcaseBusiness },
-  { label: "Services", id: "services", icon: Wrench },
-  { label: "Contact", id: "contact", icon: Mail },
-];
+import PublicMobileRadialNavigation from "./PublicMobileRadialNavigation";
+import { publicNavigation } from "../../data/public-navigation";
 export default function Navbar() {
-  const [show, setShow] = useState(false);
   const [activeId, setActiveId] = useState("banner");
 
   useEffect(() => {
@@ -28,7 +18,7 @@ export default function Navbar() {
           return;
         }
         let current = "banner";
-        for (const { id } of navLinks) {
+        for (const { id } of publicNavigation) {
           const section = document.getElementById(id);
           if (section && section.getBoundingClientRect().top <= 160) current = id;
         }
@@ -50,17 +40,8 @@ export default function Navbar() {
     };
   }, []);
 
-  useEffect(() => {
-    const desktop = window.matchMedia("(min-width: 701px)");
-    const closeMenuOnDesktop = () => { if (desktop.matches) setShow(false); };
-    closeMenuOnDesktop();
-    desktop.addEventListener("change", closeMenuOnDesktop);
-    return () => desktop.removeEventListener("change", closeMenuOnDesktop);
-  }, []);
-
   const handleNavClick = (id) => {
     setActiveId(id);
-    setShow(false);
   };
 
   return (
@@ -79,7 +60,7 @@ export default function Navbar() {
           <span className="command-brand-divider" aria-hidden="true"><i /></span>
           <nav className="portfolio-command-nav" aria-label="Main navigation">
             <ul>
-              {navLinks.map(({ label, id, icon }) => (
+              {publicNavigation.map(({ label, id, icon }) => (
                 <li key={id}>
                   <a
                     href={`#${id}`}
@@ -103,40 +84,10 @@ export default function Navbar() {
           <a href="#banner" onClick={() => handleNavClick("banner")} aria-label="Kazi Mayzid home">
             <img src={logo.src} alt="Mayzid" className="h-auto w-[120px]" />
           </a>
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
-            <button
-              type="button"
-              aria-label={show ? "Close navigation" : "Open navigation"}
-              aria-expanded={show}
-              aria-controls="portfolio-mobile-navigation"
-              onClick={() => setShow((current) => !current)}
-              className="glass-button glass-control grid h-11 w-11 place-items-center text-headingColor focus-visible:outline-2 focus-visible:outline-offset-4"
-            >
-              {show ? <X size={25} aria-hidden="true" /> : <Menu size={25} aria-hidden="true" />}
-            </button>
-          </div>
+          <span className="sr-only">Use the floating navigation button to browse the site.</span>
         </div>
       </header>
-
-      <nav id="portfolio-mobile-navigation" aria-label="Main navigation" className={`portfolio-mobile-menu glass-header fixed inset-x-0 top-0 z-50 mt-[72px] ${show ? "flex" : "hidden"} flex-col items-center px-8 py-5 text-2xl text-detailsColor`}>
-          <ul className="flex w-full flex-col items-center">
-            {navLinks.map(({ label, id }) => (
-              <li key={id} className="mt-2">
-                <a href={`#${id}`} aria-current={activeId === id ? "location" : undefined} onClick={() => handleNavClick(id)} className="block rounded-lg px-4 py-2 focus-visible:outline-2 focus-visible:outline-offset-2">
-                  {label}
-                </a>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-4 flex gap-4">
-            {portfolioSocialLinks.map(({ icon, href, label }) => (
-              <a key={label} href={href} target="_blank" rel="noopener noreferrer" aria-label={label} className="glass-button glass-control p-2 text-headingColor">
-                {createElement(icon, { size: 20, "aria-hidden": "true" })}
-              </a>
-            ))}
-          </div>
-      </nav>
+      <PublicMobileRadialNavigation links={publicNavigation} activeId={activeId} onNavigate={handleNavClick} />
     </div>
   );
 }

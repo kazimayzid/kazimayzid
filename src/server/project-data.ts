@@ -2,6 +2,7 @@ import "server-only";
 
 import { MediaProvider, PublishStatus, Prisma } from "@/generated/prisma/client";
 import { getDb } from "@/server/db";
+import type { Project, PublishedProjectsResult } from "@/lib/projects/types";
 
 const pageSize = 12;
 const statuses = new Set<string>(Object.values(PublishStatus));
@@ -29,7 +30,7 @@ function mediaUrl(media: { id: string; provider: MediaProvider; secureUrl: strin
   return safeExternalImageUrl(media.secureUrl);
 }
 
-export async function getPublishedProjects() {
+export async function getPublishedProjectsResult(): Promise<PublishedProjectsResult> {
   try {
     const projects = await getDb().project.findMany({
       where: { status: PublishStatus.PUBLISHED },
@@ -37,6 +38,7 @@ export async function getPublishedProjects() {
         id: true,
         title: true,
         slug: true,
+        category: true,
         shortDescription: true,
         fullDescription: true,
         liveUrl: true,
@@ -44,19 +46,43 @@ export async function getPublishedProjects() {
         tags: true,
         featured: true,
         sortOrder: true,
-        coverMedia: { select: { id: true, provider: true, secureUrl: true } },
+        createdAt: true,
+        coverMedia: { select: { id: true, provider: true, secureUrl: true, altText: true } },
       },
       orderBy: [{ featured: "desc" }, { sortOrder: "asc" }, { publishedAt: "desc" }, { id: "asc" }],
     });
 
-    return projects.map(({ coverMedia, ...project }) => ({
-      ...project,
-      imageUrl: coverMedia ? mediaUrl(coverMedia, "public") : null,
-    }));
+    const result: Project[] = projects.map((project) => {
+      const imageUrl = project.coverMedia ? mediaUrl(project.coverMedia, "public") : null;
+      return {
+        id: project.id,
+        slug: project.slug,
+        title: project.title,
+        description: project.shortDescription?.trim() || project.fullDescription?.trim().slice(0, 220) || "",
+        category: project.category.trim() || "General",
+        tags: project.tags,
+        image: imageUrl ? {
+          src: imageUrl,
+          alt: project.coverMedia?.altText?.trim() || `${project.title} project preview`,
+          optimized: project.coverMedia?.provider === MediaProvider.NEON,
+        } : null,
+        liveUrl: project.liveUrl,
+        githubUrl: project.repositoryUrl,
+        featured: project.featured,
+        order: project.sortOrder,
+        createdAt: project.createdAt.toISOString(),
+      };
+    });
+    return { status: "success", projects: result };
   } catch {
     console.error("Published project data could not be loaded.");
-    return [];
+    return { status: "error" };
   }
+}
+
+export async function getPublishedProjects(): Promise<Project[]> {
+  const result = await getPublishedProjectsResult();
+  return result.status === "success" ? result.projects : [];
 }
 
 export async function listAdminProjects(input: ProjectListQuery = {}) {
