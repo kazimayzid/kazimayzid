@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { Outfit } from "next/font/google";
-import Script from "next/script";
 import "aos/dist/aos.css";
 import "../index.css";
 import AOSInitializer from "../components/aos/AOSInitializer";
+import ThemeScript from "../components/theme/ThemeScript";
 
 const outfit = Outfit({
   subsets: ["latin"],
@@ -11,8 +11,6 @@ const outfit = Outfit({
   variable: "--font-outfit",
   display: "swap",
 });
-
-const themeInitialization = `try { var storedTheme = localStorage.getItem("portfolio-theme"); var fallbackTheme = location.pathname === "/" ? "dark" : "light"; var theme = storedTheme === "dark" || storedTheme === "light" ? storedTheme : fallbackTheme; document.documentElement.setAttribute("data-theme", theme); } catch (_) { document.documentElement.setAttribute("data-theme", location.pathname === "/" ? "dark" : "light"); }`;
 
 export const metadata: Metadata = {
   title: "Kazi Mayzid | Full Stack Developer",
@@ -33,9 +31,7 @@ export default function RootLayout({
   return (
     <html lang="en" data-theme="dark" suppressHydrationWarning>
       <body className={outfit.variable}>
-        <Script id="portfolio-theme-init" strategy="beforeInteractive">
-          {themeInitialization}
-        </Script>
+        <ThemeScript />
         <AOSInitializer />
         {children}
       </body>

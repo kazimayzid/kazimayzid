@@ -1,8 +1,8 @@
 "use client";
 
 import { createElement, useEffect, useState } from "react";
-import logo from "../../assets/logo.png";
 import ThemeToggle from "./ThemeToggle";
+import NavbarBrand from "./NavbarBrand";
 import PublicMobileRadialNavigation from "./PublicMobileRadialNavigation";
 import { publicNavigation } from "../../data/public-navigation";
 export default function Navbar() {
@@ -54,8 +54,7 @@ export default function Navbar() {
         </div>
         <div className="portfolio-command-inner">
           <a href="#banner" className="command-brand" onClick={() => handleNavClick("banner")} aria-label="Kazi Mayzid home">
-            <span className="command-brand-name">KAZI MAYZID<span className="command-brand-trail" aria-hidden="true"><i /></span></span>
-            <span className="command-brand-tagline">FULL STACK DEVELOPER</span>
+            <NavbarBrand />
           </a>
           <span className="command-brand-divider" aria-hidden="true"><i /></span>
           <nav className="portfolio-command-nav" aria-label="Main navigation">
@@ -81,8 +80,8 @@ export default function Navbar() {
 
       <header className="portfolio-mobile-header glass-header fixed inset-x-0 top-0 z-50 md:hidden">
         <div className="flex items-center justify-between px-3 py-3">
-          <a href="#banner" onClick={() => handleNavClick("banner")} aria-label="Kazi Mayzid home">
-            <img src={logo.src} alt="Mayzid" className="h-auto w-[120px]" />
+          <a href="#banner" className="command-brand" onClick={() => handleNavClick("banner")} aria-label="Kazi Mayzid home">
+            <NavbarBrand />
           </a>
           <span className="sr-only">Use the floating navigation button to browse the site.</span>
         </div>

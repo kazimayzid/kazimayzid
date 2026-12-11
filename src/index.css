@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "lenis/dist/lenis.css";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --font-poppins: var(--font-outfit), 'Segoe UI', system-ui, sans-serif;
   --font-inter: var(--font-outfit), 'Segoe UI', system-ui, sans-serif;
@@ -262,7 +264,7 @@ html[data-theme="light"] .portfolio-site {
 .command-chevron::before { position: absolute; inset: 0; border-top: 1px solid color-mix(in srgb,var(--accent) 62%,transparent); border-right: 1px solid color-mix(in srgb,var(--accent) 62%,transparent); content: ""; clip-path: polygon(0 0,100% 0,50% 100%); }
 .portfolio-site .portfolio-mobile-header { position: fixed; z-index: 50; top: calc(env(safe-area-inset-top) + 8px); right: 10px; left: 10px; display: block; overflow: hidden; border-radius: 15px; }
 .portfolio-site .portfolio-mobile-header > div { min-height: 58px; padding-top: 8px; padding-bottom: 8px; }
-.portfolio-site .portfolio-mobile-header img { max-height: 30px; object-fit: contain; }
+.portfolio-site .portfolio-mobile-header .command-brand { min-width: 0; flex: 0 1 auto; }
 .portfolio-site .portfolio-mobile-menu { position: fixed; z-index: 49; top: calc(env(safe-area-inset-top) + 74px); right: 10px; left: 10px; max-height: calc(100dvh - env(safe-area-inset-top) - 86px); overflow-y: auto; border-radius: 16px; }
 .portfolio-site .portfolio-mobile-menu ul { margin: 0; padding: 0; list-style: none; }
 .portfolio-site .portfolio-mobile-menu a[aria-current="location"] { color: var(--accent); background: var(--active-surface); }
