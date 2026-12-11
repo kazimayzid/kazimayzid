@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useRef } from "react";
 import styles from "./ParticlePortrait.module.css";
 
 const GRID_WIDTH = 240;
@@ -10,7 +10,6 @@ const PARTICLE_LEVELS = [0.34, 0.56, 0.8, 1] as const;
 type ParticlePortraitProps = {
   className?: string;
   particleCount?: number;
-  yaw?: number;
 };
 
 type ParticleField = {
@@ -26,7 +25,7 @@ type ParticleField = {
   cursorY: Float32Array;
 };
 
-export default function ParticlePortrait({ className, particleCount = 22000, yaw = -20 }: ParticlePortraitProps) {
+export default function ParticlePortrait({ className, particleCount = 22000 }: ParticlePortraitProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -36,6 +35,8 @@ export default function ParticlePortrait({ className, particleCount = 22000, yaw
 
     const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
     let reducedMotion = motionPreference.matches;
+    let inViewport = false;
+    let pageVisible = document.visibilityState === "visible";
     let destroyed = false;
     let animationFrame = 0;
     let pixelRatio = 1;
@@ -44,6 +45,8 @@ export default function ParticlePortrait({ className, particleCount = 22000, yaw
     let scale = 1;
     let offsetX = 0;
     let offsetY = 0;
+    let particleColor = "rgb(238, 243, 251)";
+    let particleAlphaScale = 1;
     let field: ParticleField | null = null;
     const pointer = { x: -10000, y: -10000 };
 
@@ -54,6 +57,7 @@ export default function ParticlePortrait({ className, particleCount = 22000, yaw
       height = Math.max(1, Math.round(bounds.height * pixelRatio));
       canvas.width = width;
       canvas.height = height;
+      updateParticlePalette();
       scale = Math.min(width / GRID_WIDTH, height / GRID_HEIGHT);
       offsetX = (width - GRID_WIDTH * scale) / 2;
       offsetY = (height - GRID_HEIGHT * scale) / 2;
@@ -70,7 +74,8 @@ export default function ParticlePortrait({ className, particleCount = 22000, yaw
 
       context.clearRect(0, 0, width, height);
       for (let bucket = 0; bucket < PARTICLE_LEVELS.length; bucket += 1) {
-        context.fillStyle = `rgba(225, 240, 255, ${PARTICLE_LEVELS[bucket]})`;
+        context.fillStyle = particleColor;
+        context.globalAlpha = Math.min(1, PARTICLE_LEVELS[bucket] * particleAlphaScale);
         context.beginPath();
 
         for (let index = 0; index < x.length; index += 1) {
@@ -100,19 +105,46 @@ export default function ParticlePortrait({ className, particleCount = 22000, yaw
         }
         context.fill();
       }
+      context.globalAlpha = 1;
     };
 
     const animate = (timestamp: number) => {
+      animationFrame = 0;
+      if (reducedMotion || destroyed || !field || !inViewport || !pageVisible) return;
       draw(timestamp);
-      if (!reducedMotion && !destroyed) animationFrame = window.requestAnimationFrame(animate);
+      animationFrame = window.requestAnimationFrame(animate);
+    };
+
+    const startAnimation = () => {
+      if (reducedMotion || destroyed || !field || !inViewport || !pageVisible || animationFrame) return;
+      animationFrame = window.requestAnimationFrame(animate);
+    };
+
+    const stopAnimation = () => {
+      if (!animationFrame) return;
+      window.cancelAnimationFrame(animationFrame);
+      animationFrame = 0;
     };
 
     const renderForPreference = () => {
       reducedMotion = motionPreference.matches;
-      window.cancelAnimationFrame(animationFrame);
+      stopAnimation();
       if (!field) return;
       if (reducedMotion) draw(0, true);
-      else animationFrame = window.requestAnimationFrame(animate);
+      else startAnimation();
+    };
+
+    const updatePageVisibility = () => {
+      pageVisible = document.visibilityState === "visible";
+      if (pageVisible) startAnimation();
+      else stopAnimation();
+    };
+
+    const updateParticlePalette = () => {
+      const computed = getComputedStyle(canvas);
+      particleColor = computed.getPropertyValue("--particle-color").trim() || computed.color;
+      const alphaScale = Number(computed.getPropertyValue("--particle-alpha-scale"));
+      particleAlphaScale = Number.isFinite(alphaScale) && alphaScale > 0 ? alphaScale : 1;
     };
 
     const onPointerMove = (event: PointerEvent) => {
@@ -123,11 +155,23 @@ export default function ParticlePortrait({ className, particleCount = 22000, yaw
     const onPointerLeave = () => { pointer.x = -10000; pointer.y = -10000; };
 
     const observer = new ResizeObserver(resize);
+    const visibilityObserver = new IntersectionObserver(([entry]) => {
+      inViewport = entry.isIntersecting;
+      if (inViewport) startAnimation();
+      else stopAnimation();
+    });
+    const themeObserver = new MutationObserver(() => {
+      updateParticlePalette();
+      if (reducedMotion && field) draw(0, true);
+    });
     observer.observe(canvas);
+    visibilityObserver.observe(canvas);
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     resize();
     canvas.addEventListener("pointermove", onPointerMove, { passive: true });
     canvas.addEventListener("pointerleave", onPointerLeave, { passive: true });
     motionPreference.addEventListener("change", renderForPreference);
+    document.addEventListener("visibilitychange", updatePageVisibility);
 
     const portrait = new Image();
     portrait.onload = () => {
@@ -171,9 +215,7 @@ export default function ParticlePortrait({ className, particleCount = 22000, yaw
 
         const sourceX = low % GRID_WIDTH + Math.random();
         const sourceY = Math.floor(low / GRID_WIDTH) + Math.random();
-        const centerX = GRID_WIDTH / 2;
-        const sideScale = sourceX < centerX ? 1.06 : 0.58;
-        x[index] = centerX + (sourceX - centerX) * sideScale + noise() * 0.35;
+        x[index] = sourceX + noise() * 0.35;
         y[index] = sourceY + noise() * 0.35;
         const rightSide = Math.max(0, sourceX / GRID_WIDTH - 0.5);
         dissolve[index] = Math.pow(Math.random(), 2) * (0.15 + rightSide * 3.2);
@@ -186,17 +228,20 @@ export default function ParticlePortrait({ className, particleCount = 22000, yaw
 
       field = { x, y, dissolve, phase, phaseAlt, amplitude, speed, level, cursorX, cursorY };
       if (reducedMotion) draw(0, true);
-      else animationFrame = window.requestAnimationFrame(animate);
+      else startAnimation();
     };
     portrait.src = "/images/particle-portrait.png";
 
     return () => {
       destroyed = true;
-      window.cancelAnimationFrame(animationFrame);
+      stopAnimation();
       observer.disconnect();
+      visibilityObserver.disconnect();
+      themeObserver.disconnect();
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerleave", onPointerLeave);
       motionPreference.removeEventListener("change", renderForPreference);
+      document.removeEventListener("visibilitychange", updatePageVisibility);
       portrait.onload = null;
     };
   }, [particleCount]);
@@ -205,13 +250,11 @@ export default function ParticlePortrait({ className, particleCount = 22000, yaw
     <div
       className={`${styles.portrait} ${className ?? ""}`.trim()}
       role="img"
-      aria-label="Three-quarter-view particle portrait"
-      data-face-angle="three-quarter"
+      aria-label="Animated particle portrait"
     >
       <canvas
         ref={canvasRef}
         className={styles.canvas}
-        style={{ "--portrait-yaw": `${yaw}deg` } as CSSProperties}
         aria-hidden="true"
       />
     </div>

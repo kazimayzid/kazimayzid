@@ -358,6 +358,29 @@ test("Hero CTA uses the fixed Projects section and the dedicated CV download end
   assert.match(migration, /https:\/\/www\.linkedin\.com\/in\/kazi-mayzid-46903733b/);
 });
 
+test("Hero keeps managed CTAs and social links without mounting the relocated portrait", async () => {
+  const [banner, heroStyles, portrait, heroSettings, socialSchema, adminSettings] = await Promise.all([
+    readFile(new URL("../src/components/banner/Banner.jsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/banner/Banner.module.css", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/banner/ParticlePortrait.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/server/hero-settings.ts", import.meta.url), "utf8"),
+    readFile(new URL("../src/lib/hero-settings/schema.ts", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/admin/HeroSettingsManager.tsx", import.meta.url), "utf8"),
+  ]);
+
+  assert.doesNotMatch(banner, /ParticlePortrait|portraitMotion/);
+  assert.match(heroStyles, /grid-template-areas: "copy"/);
+  assert.match(heroStyles, /\.copy\s*\{[^}]*text-align: center/);
+  assert.doesNotMatch(heroStyles, /rotateY|portrait-yaw/);
+  assert.doesNotMatch(portrait, /sideScale|Three-quarter-view|data-face-angle/);
+  assert.match(banner, /telegram: Send/);
+  assert.match(adminSettings, /telegram: "Telegram"/);
+  assert.match(socialSchema, /"telegram"/);
+  assert.match(heroSettings, /where: \{ isVisible: true \}, orderBy: \[\{ sortOrder: "asc" \}/);
+  assert.match(banner, /settings\.socialLinks\.map/);
+  assert.ok(banner.indexOf("styles.actions") < banner.indexOf("styles.socialRow"));
+});
+
 test("About cleanup, Hero projects CTA, and public Lenis scrolling stay correctly scoped", async () => {
   const [about, homePage, adminLayout, lenisRoot, navbar, backToTop, banner, projects, heroStyles, progress, styles] = await Promise.all([
     readFile(new URL("../src/components/about/About.jsx", import.meta.url), "utf8"),
@@ -649,4 +672,31 @@ test("Admin modules reuse the transparent HUD surface and control variants", asy
   assert.match(menu, /hud-surface-popup/);
   assert.match(css, /\.hud-sidebar, \.hud-topbar \{ background-color: var\(--hud-surface-elevated\); \}/);
   assert.doesNotMatch(css, /backdrop-filter: blur\(20px\)/);
+});
+
+test("particle portrait is mounted once in About and pauses outside the viewport", async () => {
+  const [banner, about, aboutPortrait, portrait, indexStyles, aboutStyles, page] = await Promise.all([
+    readFile(new URL("../src/components/banner/Banner.jsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/about/About.jsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/about/AboutPortrait.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/banner/ParticlePortrait.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/index.css", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/about/AboutPortrait.module.css", import.meta.url), "utf8"),
+    readFile(new URL("../src/app/page.tsx", import.meta.url), "utf8"),
+  ]);
+
+  assert.doesNotMatch(banner, /ParticlePortrait|portraitMotion/);
+  assert.match(about, /content\.paragraphs\.map/);
+  assert.match(about, /<AboutPortrait\s*\/>/);
+  assert.equal((aboutPortrait.match(/<ParticlePortrait\s*\/>/g) ?? []).length, 1);
+  assert.match(aboutPortrait, /whileInView/);
+  assert.match(aboutPortrait, /useReducedMotion/);
+  assert.match(aboutStyles, /aspect-ratio: 4 \/ 5/);
+  assert.match(indexStyles, /grid-template-columns: minmax\(0, 1\.1fr\) minmax\(280px, \.9fr\)/);
+  assert.match(indexStyles, /@media \(max-width: 700px\)\s*\{\s*\.about-layout \{ grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(portrait, /new IntersectionObserver/);
+  assert.match(portrait, /document\.addEventListener\("visibilitychange"/);
+  assert.match(portrait, /motionPreference\.addEventListener\("change"/);
+  assert.match(portrait, /visibilityObserver\.disconnect\(\)/);
+  assert.ok(page.indexOf("<About content={aboutContent} />") < page.indexOf("<Scroll />"));
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { ArrowDown, ArrowUp, Facebook, FileText, Globe, Github, Instagram, Link2, Linkedin, Mail, Plus, Trash2, Twitter, Youtube, type LucideIcon } from "lucide-react";
+import { ArrowDown, ArrowUp, Facebook, FileText, Globe, Github, Instagram, Link2, Linkedin, Mail, Plus, Send, Trash2, Twitter, Youtube, type LucideIcon } from "lucide-react";
 import AdminSelect from "@/components/admin/ui/AdminSelect";
 import ConfirmationDialog from "@/components/admin/ui/ConfirmationDialog";
 import { StatusMessage } from "@/components/admin/AdminHUD";
@@ -26,10 +26,11 @@ const platformLabels: Record<string, string> = {
   instagram: "Instagram",
   youtube: "YouTube",
   facebook: "Facebook",
+  telegram: "Telegram",
   website: "Website",
   other: "Other",
 };
-const platformIcons: Record<string, LucideIcon> = { github: Github, linkedin: Linkedin, email: Mail, x: Twitter, instagram: Instagram, youtube: Youtube, facebook: Facebook, website: Globe, other: Link2 };
+const platformIcons: Record<string, LucideIcon> = { github: Github, linkedin: Linkedin, email: Mail, x: Twitter, instagram: Instagram, youtube: Youtube, facebook: Facebook, telegram: Send, website: Globe, other: Link2 };
 
 async function responseMessage(response: Response, fallback: string) {
   const result = await response.json().catch(() => ({}));

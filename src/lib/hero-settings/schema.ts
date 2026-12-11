@@ -31,6 +31,7 @@ export const socialPlatforms = [
   "instagram",
   "youtube",
   "facebook",
+  "telegram",
   "website",
   "other",
 ] as const;

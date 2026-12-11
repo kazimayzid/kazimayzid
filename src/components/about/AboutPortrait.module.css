@@ -1,0 +1,11 @@
+.portraitReveal {
+  position: relative;
+  width: min(100%, 420px);
+  aspect-ratio: 4 / 5;
+  justify-self: center;
+  align-self: center;
+}
+
+@media (max-width: 700px) {
+  .portraitReveal { width: min(78vw, 340px); }
+}

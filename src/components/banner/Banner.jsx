@@ -3,13 +3,14 @@
 import { createElement, useEffect, useState } from "react";
 import { motion } from "motion/react";
 import { Typewriter } from "react-simple-typewriter";
-import { ArrowDown, Facebook, Github, Globe, Instagram, Link2, Linkedin, Mail, Twitter, Youtube } from "lucide-react";
+import { ArrowDown, Facebook, Github, Globe, Instagram, Link2, Linkedin, Mail, Send, Twitter, Youtube } from "lucide-react";
 import FlutedGlass from "./FlutedGlass";
-import ParticlePortrait from "./ParticlePortrait";
+import HeroVisual from "./HeroVisual";
 import styles from "./Banner.module.css";
 
 const introduction = "A curious and driven individual passionate about technology and digital innovation. I enjoy learning, solving problems, and creating meaningful solutions. Adaptable and collaborative, I thrive in dynamic environments and strive for growth and excellence in every project I take on, always aiming to make a positive impact....";
-const socialIcons = { github: Github, linkedin: Linkedin, email: Mail, x: Twitter, instagram: Instagram, youtube: Youtube, facebook: Facebook, website: Globe, other: Link2 };
+const heroStack = ["Next.js", "React", "TypeScript"];
+const socialIcons = { github: Github, linkedin: Linkedin, email: Mail, x: Twitter, instagram: Instagram, youtube: Youtube, facebook: Facebook, telegram: Send, website: Globe, other: Link2 };
 const copyStagger = { hidden: {}, visible: { transition: { delayChildren: 0.08, staggerChildren: 0.12 } } };
 const copyItem = {
   hidden: { opacity: 0, y: 14, filter: "blur(6px)" },
@@ -98,7 +99,9 @@ export default function Banner({ settings }) {
 
       <div className={styles.heroGrid}>
         {heroCopy}
-        <ParticlePortrait className={styles.portrait} />
+        <div className={styles.heroVisual}>
+          <HeroVisual name="Kazi Mayzid" role="Full Stack Developer" stack={heroStack} domain="mayzid.dev" />
+        </div>
       </div>
     </section>
   );

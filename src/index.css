@@ -154,8 +154,20 @@ html[data-theme="light"] .portfolio-site {
 .portfolio-site .glass-control,
 .portfolio-site .glass-button { box-sizing: border-box; }
 
-.about-copy { display: grid; gap: 17px; max-width: 850px; margin-inline: auto; padding: clamp(22px, 4vw, 42px); border: 1px solid var(--glass-border); border-radius: var(--radius-card); background: color-mix(in srgb, var(--glass-surface) 82%, transparent); color: var(--secondary-text); font-size: 15px; line-height: 1.9; box-shadow: inset 0 1px 0 rgba(255,255,255,.03); }
+.about-layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(280px, .9fr); align-items: center; gap: clamp(26px, 5vw, 68px); }
+.about-content { min-width: 0; }
+.about-section .section-heading { max-width: none; margin: 0 0 clamp(22px, 3vw, 34px); text-align: left; }
+.about-copy { display: grid; gap: 17px; max-width: none; margin: 0; padding: clamp(22px, 4vw, 42px); border: 1px solid var(--glass-border); border-radius: var(--radius-card); background: color-mix(in srgb, var(--glass-surface) 82%, transparent); color: var(--secondary-text); font-size: 15px; line-height: 1.9; box-shadow: inset 0 1px 0 rgba(255,255,255,.03); }
 .about-copy p { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
+
+@media (max-width: 900px) {
+  .about-layout { grid-template-columns: minmax(0, 1fr) minmax(250px, .8fr); gap: clamp(20px, 3vw, 34px); }
+}
+
+@media (max-width: 700px) {
+  .about-layout { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .about-section .section-heading { text-align: center; }
+}
 
 .skill-marquee { overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); }
 .skills-showcase { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.25fr); align-items: center; gap: clamp(22px, 4vw, 56px); }

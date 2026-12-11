@@ -24,7 +24,7 @@ The Hero has no border, outline, rounded card edge, or outer frame shadow. A sin
 
 The public navbar keeps the existing Home, About, Skills, Projects, Services, Contact order and anchors, active-section tracking, mobile menu, and theme toggle. The desktop HUD command bar uses the new tokens and ice-blue lines/flares. Its brand still reads Kazi Mayzid, with the subtitle updated to “FULL STACK DEVELOPER.” Shared GitHub and LinkedIn data in `src/data/portfolio-links.js` feeds the Hero, navbar, and footer.
 
-The Hero is a responsive single-column composition with a transparent outer edge. Its `h1` is “Building digital experiences that matter.”, its role is “Full Stack Developer”, and it retains the existing introduction, Contact Me destination, and social links. The owner’s name remains in the navbar brand and page metadata, but no longer appears as the Hero heading. The metadata and Open Graph title now use “Full Stack Developer”. The prior portrait and Hero-specific image background are not rendered. About the layout:
+The Hero uses a responsive two-column composition on desktop, with existing copy, actions, and social links on the left and an animated code-editor/live-preview visual on the right. At 800px and below the visual stacks after the copy. The heading is “Building digital experiences that matter.” and the role is “Full Stack Developer”; the introduction, Contact Me destination, CTA destinations, and managed social links remain. The owner’s name stays in the navbar and page metadata. HeroVisual's editor, output preview, labels, syntax colors, borders, badges, and shadows derive from the active public theme tokens, so Dark mode reads as a dark workspace and Light mode as a light workspace. Theme changes transition over 250ms without resetting the typing or pointer animation. It uses the installed `motion/react` package and disables motion under reduced-motion preferences. The earlier particle portrait remains in About, not Hero. It draws from the current `--text` color in Dark mode and a blend of `--accent-strong` and `--text` in Light mode; a small Light-mode alpha increase and accent glow improve contrast. A MutationObserver rereads the existing CSS tokens on `html[data-theme]` changes and updates the canvas palette without rebuilding particle positions or restarting its frame loop. The Hero keeps its four-sided fog background and navbar clearance. About layout:
 
 - Eight frosted strips sit behind the copy. They slide in on load, the blur gently breathes, and the wider strip emphasis sweeps across the row when idle, following pointer position while hovered. Reduced motion holds the strips at a centered static state.
 - A low-opacity inline SVG fold supplies the upper-right detail.
@@ -35,7 +35,7 @@ The Hero is a responsive single-column composition with a transparent outer edge
 
 ## Sections and preserved functionality
 
-- **About:** Existing copy and disabled Resume action remain. No statistics or download behavior were invented.
+- **About:** The existing Backend-managed label, heading, and published biography paragraphs remain server-rendered from the existing SiteSetting source. A two-column desktop layout places copy on the left and the existing animated particle portrait on the right; below 700px the content stacks first and the centered portrait follows. The existing biography glass panel remains, with no new image frame or database fields. The removed Resume action stays removed. No statistics or download behavior were invented.
 - **Projects:** The page still calls `getPublishedProjects()` and passes its real, published Neon results to the component. Dynamic ordering, fields, project links, guarded image URLs, and private media integration remain in the existing data path. Cards and responsive layout were restyled only.
 - **Skills:** All 14 existing technologies, logos, names, order, and marquee interaction remain sourced from one data module. The orb selectors use existing JavaScript and React entries and their local logo assets. No proficiency values were added.
 - **Services:** All four existing service cards, copy, and icons remain; only their public presentation changed.
@@ -48,8 +48,8 @@ The public container now uses responsive max-width/padding rather than fixed wid
 
 - `src/app/layout.tsx`, `src/app/page.tsx`
 - `src/index.css`
-- `src/components/about/About.jsx`
-- `src/components/banner/Banner.jsx`, `Banner.module.css`, `FlutedGlass.jsx`, `TechnologyParticleOrb.jsx`, `TechnologyParticleOrb.module.css`
+- `src/components/about/About.jsx`, `AboutPortrait.tsx`, `AboutPortrait.module.css`
+- `src/components/banner/Banner.jsx`, `Banner.module.css`, `HeroVisual.tsx`, `HeroVisual.module.css`, `ParticlePortrait.tsx`, `ParticlePortrait.module.css`, `FlutedGlass.jsx`, `TechnologyParticleOrb.jsx`, `TechnologyParticleOrb.module.css`
 - `src/components/background/PublicHudBackground.tsx` (retuned styles are in `src/index.css`)
 - `src/components/contactMe/ContactMe.jsx`
 - `src/components/container/Container.jsx`
@@ -73,6 +73,7 @@ Results for the public portfolio redesign and the Hero/Skills update:
 - `npm run build` — passed with Next.js 16.5.1 and Prisma Client generation. The sandboxed attempt initially failed because its TypeScript `--showConfig` child process returned empty output; the build passed when rerun with child-process output permitted. No TypeScript workaround or weakened setting was used.
 - Source audit confirmed the new Hero `h1`, retained owner identity in the navbar and metadata, and the Full Stack Developer label in the Hero and navbar. The About biography's existing MERN reference and all 14 existing Skills entries were preserved.
 - Source audit confirmed `TechnologyParticleOrb` is rendered once, in Skills, with its JS/React selectors sourced from existing skill entries and logo assets. The animation waits for visibility, pauses when hidden or out of view, respects reduced motion, and cleans up its observers, listeners, and animation frame.
+- The particle portrait is rendered once by the About-only client component. Its existing canvas sampling, pointer-driven particle repulsion, reduced-motion static frame, and cleanup remain; its animation loop now starts only while the canvas is in view and the document is visible. The About reveal runs once when it enters view, with reduced motion disabling the reveal transition. The existing implementation has pointer repulsion but no drag/release handler.
 - Hero clearance, 20px navbar gap, and four-sided fog masks remain in the existing Hero styles. No browser or visual testing was performed, as requested.
 
 ## Manual review still needed
