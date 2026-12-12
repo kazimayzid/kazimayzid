@@ -382,13 +382,13 @@ test("Hero keeps managed CTAs and social links without mounting the relocated po
 });
 
 test("About cleanup, Hero projects CTA, and public Lenis scrolling stay correctly scoped", async () => {
-  const [about, homePage, adminLayout, lenisRoot, navbar, backToTop, banner, projects, heroStyles, progress, styles] = await Promise.all([
+  const [about, homePage, legacyApp, adminLayout, lenisRoot, navbar, banner, projects, heroStyles, progress, styles] = await Promise.all([
     readFile(new URL("../src/components/about/About.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/app/page.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/App.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/app/admin/layout.tsx", import.meta.url), "utf8"),
     readFile(new URL("../src/components/scroll/PublicLenisRoot.tsx", import.meta.url), "utf8"),
     readFile(new URL("../src/components/navbar/Navbar.jsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/components/backToTop/BackToTop.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/components/banner/Banner.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/components/projects/Projects.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/components/banner/Banner.module.css", import.meta.url), "utf8"),
@@ -417,7 +417,8 @@ test("About cleanup, Hero projects CTA, and public Lenis scrolling stay correctl
   assert.match(heroStyles, /\.scrollHint:hover svg\s*\{[^}]*translateX\(4px\)/);
   assert.match(heroStyles, /\.scrollHint:active\s*\{[^}]*scale\(\.98\)/);
   assert.match(heroStyles, /prefers-reduced-motion:\s*reduce/);
-  assert.match(backToTop, /if \(lenis\) lenis\.scrollTo\(0\)/);
+  assert.doesNotMatch(homePage, /BackToTop|backToTop/);
+  assert.doesNotMatch(legacyApp, /BackToTop|backToTop/);
   assert.match(styles, /scroll-padding-top:/);
   assert.doesNotMatch(styles, /scroll-behavior:\s*smooth/);
   assert.match(styles, /\.public-scroll-progress\s*\{[^}]*position: fixed;[^}]*z-index: 100;[^}]*top: 0;[^}]*right: 0;[^}]*left: 0;[^}]*width: auto;[^}]*max-width: none;[^}]*height: 2px/);

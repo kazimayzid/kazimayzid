@@ -1,5 +1,4 @@
 import About from "../components/about/About";
-import BackToTop from "../components/backToTop/BackToTop";
 import Banner from "../components/banner/Banner";
 import ContactMe from "../components/contactMe/ContactMe";
 import Footer from "../components/footer/footer";
@@ -36,7 +35,6 @@ export default async function HomePage() {
           <Services />
           <ContactMe />
           <Footer />
-          <BackToTop />
         </div>
       </main>
     </PublicLenisRoot>

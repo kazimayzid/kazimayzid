@@ -10,7 +10,6 @@ import Services from "./components/services/Services.jsx";
 import Projects from "./components/projects/Projects.jsx";
 import ContactMe from "./components/contactMe/ContactMe.jsx";
 import Footer from "./components/footer/footer.jsx";
-import BackToTop from "./components/backToTop/BackToTop.jsx";
 
 function App() {
    const [dark, setDark] = useState(() => {
@@ -49,7 +48,6 @@ function App() {
         <Services dark={dark}/>
         <ContactMe dark={dark}/>
         <Footer/>
-        <BackToTop dark={dark}/>
       </div>
     </>
   );
