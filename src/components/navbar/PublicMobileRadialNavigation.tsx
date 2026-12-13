@@ -424,11 +424,11 @@ export default function PublicMobileRadialNavigation({
             </svg>
             <nav aria-label="Site sections">
               <ul className={styles.items}>
-                {links.map(({ id, label, icon: Icon }, index) => {
+                {links.map(({ id, label, href, icon: Icon }, index) => {
                   const angle = links.length <= 1 ? WHEEL_ARC_SPAN / 2 : index * (WHEEL_ARC_SPAN / (links.length - 1));
                   return <li key={id} className={styles.itemPosition} style={{ "--angle": `${angle}deg`, "--index": index } as CSSProperties}>
                     <a
-                      href={`#${id}`}
+                      href={href ?? `#${id}`}
                       data-wheel-focusable="true"
                       aria-label={`Go to ${label} section`}
                       aria-current={activeId === id ? "location" : undefined}

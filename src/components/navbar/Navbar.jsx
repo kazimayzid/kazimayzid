@@ -1,14 +1,24 @@
 "use client";
 
 import { createElement, useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import ThemeToggle from "./ThemeToggle";
 import NavbarBrand from "./NavbarBrand";
 import PublicMobileRadialNavigation from "./PublicMobileRadialNavigation";
 import { publicNavigation } from "../../data/public-navigation";
 export default function Navbar() {
   const [activeId, setActiveId] = useState("banner");
+  const pathname = usePathname();
+  const navigationLinks = publicNavigation.map((item) => ({
+    ...item,
+    href: pathname === "/" ? `#${item.id}` : `/#${item.id}`,
+  }));
 
   useEffect(() => {
+    if (pathname !== "/") {
+      setActiveId(pathname === "/projects" ? "projects" : "banner");
+      return;
+    }
     let frame = 0;
     const updateActiveSection = () => {
       cancelAnimationFrame(frame);
@@ -38,7 +48,7 @@ export default function Navbar() {
       window.removeEventListener("popstate", updateActiveSection);
       window.removeEventListener("pageshow", updateActiveSection);
     };
-  }, []);
+  }, [pathname]);
 
   const handleNavClick = (id) => {
     setActiveId(id);
@@ -53,16 +63,16 @@ export default function Navbar() {
           <span className="command-chevron" />
         </div>
         <div className="portfolio-command-inner">
-          <a href="#banner" className="command-brand" onClick={() => handleNavClick("banner")} aria-label="Kazi Mayzid home">
+          <a href={pathname === "/" ? "#banner" : "/#banner"} className="command-brand" onClick={() => handleNavClick("banner")} aria-label="Kazi Mayzid home">
             <NavbarBrand />
           </a>
           <span className="command-brand-divider" aria-hidden="true"><i /></span>
           <nav className="portfolio-command-nav" aria-label="Main navigation">
             <ul>
-              {publicNavigation.map(({ label, id, icon }) => (
+              {navigationLinks.map(({ label, id, icon, href }) => (
                 <li key={id}>
                   <a
-                    href={`#${id}`}
+                    href={href}
                     className="command-nav-link"
                     aria-current={activeId === id ? "location" : undefined}
                     onClick={() => handleNavClick(id)}
@@ -80,13 +90,13 @@ export default function Navbar() {
 
       <header className="portfolio-mobile-header glass-header fixed inset-x-0 top-0 z-50 md:hidden">
         <div className="flex items-center justify-between px-3 py-3">
-          <a href="#banner" className="command-brand" onClick={() => handleNavClick("banner")} aria-label="Kazi Mayzid home">
+          <a href={pathname === "/" ? "#banner" : "/#banner"} className="command-brand" onClick={() => handleNavClick("banner")} aria-label="Kazi Mayzid home">
             <NavbarBrand />
           </a>
           <span className="sr-only">Use the floating navigation button to browse the site.</span>
         </div>
       </header>
-      <PublicMobileRadialNavigation links={publicNavigation} activeId={activeId} onNavigate={handleNavClick} />
+      <PublicMobileRadialNavigation links={navigationLinks} activeId={activeId} onNavigate={handleNavClick} />
     </div>
   );
 }

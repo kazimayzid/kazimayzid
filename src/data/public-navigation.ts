@@ -4,6 +4,7 @@ export type PublicNavigationItem = {
   label: string;
   id: string;
   icon: LucideIcon;
+  href?: string;
 };
 
 export const publicNavigation: readonly PublicNavigationItem[] = [

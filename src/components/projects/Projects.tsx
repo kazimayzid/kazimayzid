@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowDown, ArrowUpRight, Github, RotateCw } from "lucide-react";
@@ -8,8 +9,9 @@ import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerE
 import Container from "@/components/container/Container";
 import type { Project, PublishedProjectsResult } from "@/lib/projects/types";
 import styles from "@/components/projects/Projects.module.css";
+import NetworkBackground from "@/components/projects/NetworkBackground";
 
-type Props = { result: PublishedProjectsResult };
+type Props = { result: PublishedProjectsResult; page?: "home" | "listing"; initialCategory?: string };
 
 function ProjectThumbnail({ project, featured }: { project: Project; featured: boolean }) {
   const [failed, setFailed] = useState(false);
@@ -91,15 +93,20 @@ function TechMarquee({ projects, reduceMotion }: { projects: Project[]; reduceMo
   </div>;
 }
 
-export default function Projects({ result }: Props) {
+export default function Projects({ result, page = "home", initialCategory = "All" }: Props) {
   const router = useRouter();
   const reduceMotionPreference = useReducedMotion();
   const reduceMotion = reduceMotionPreference ?? false;
-  const [activeCategory, setActiveCategory] = useState("All");
+  const isListingPage = page === "listing";
+  const [activeCategory, setActiveCategory] = useState(initialCategory || "All");
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const network = <NetworkBackground className={styles.networkCanvas} colorRgb="159 192 238" lightColorRgb="65 107 156" />;
 
   if (result.status === "error") {
-    return <section id="projects" className="portfolio-section projects-section"><Container><header className="section-heading"><span className="section-kicker">Selected work</span><h2 className="section-title">Projects</h2><p className="section-subtitle">A selection of recent work and experiments.</p></header><div className={styles.stateBox} role="alert"><h3>Projects couldn’t load</h3><p>Please try again in a moment.</p><button type="button" className={styles.retryButton} onClick={() => router.refresh()}><RotateCw size={15} aria-hidden="true" />Retry</button></div></Container></section>;
+    return <section id="projects" className={`portfolio-section projects-section ${styles.section} ${isListingPage ? styles.listingSection : ""}`}>
+      {network}
+      <div className={styles.contentLayer}><Container><header className="section-heading"><span className="section-kicker">{isListingPage ? "Complete collection" : "Selected work"}</span>{isListingPage ? <h1 className="section-title">All Projects</h1> : <h2 className="section-title">Projects</h2>}<p className="section-subtitle">{isListingPage ? "Explore published projects, products, and experiments." : "A selection of digital products, experiments, and ideas brought to life."}</p></header><div className={styles.stateBox} role="alert"><h3>Projects couldn’t load</h3><p>Please try again in a moment.</p><button type="button" className={styles.retryButton} onClick={() => router.refresh()}><RotateCw size={15} aria-hidden="true" />Retry</button></div></Container></div>
+    </section>;
   }
 
   const { projects } = result;
@@ -108,8 +115,9 @@ export default function Projects({ result }: Props) {
   const tabs = ["All", ...categories];
   const selectedTab = tabs.includes(activeCategory) ? activeCategory : "All";
   const filtered = selectedTab === "All" ? projects : projects.filter((project) => project.category.trim().toLocaleLowerCase() === selectedTab.toLocaleLowerCase());
-  const featured = selectedTab === "All" ? filtered.find((project) => project.featured) : undefined;
-  const displayed = featured ? filtered.filter((project) => project.id !== featured.id) : filtered;
+  const visibleProjects = isListingPage ? filtered : filtered.slice(0, 4);
+  const featured = isListingPage ? undefined : visibleProjects[0];
+  const displayed = featured ? visibleProjects.slice(1) : visibleProjects;
   const hasTechnologies = projects.some((project) => project.tags.length > 0);
   const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     let next = index;
@@ -124,12 +132,13 @@ export default function Projects({ result }: Props) {
   };
 
   return (
-    <section id="projects" className={`portfolio-section projects-section ${styles.section}`}>
-      <Container>
+    <section id="projects" className={`portfolio-section projects-section ${styles.section} ${isListingPage ? styles.listingSection : ""}`}>
+      {network}
+      <div className={styles.contentLayer}><Container>
         <header className="section-heading">
-          <span className="section-kicker">Selected work</span>
-          <motion.h2 className="section-title" initial="hidden" whileInView="visible" viewport={{ once: true }} variants={{ hidden: {}, visible: { transition: { staggerChildren: reduceMotion ? 0 : 0.07 } } }}><motion.span className={styles.headingWord} variants={{ hidden: { opacity: reduceMotion ? 1 : 0, y: reduceMotion ? 0 : 12 }, visible: { opacity: 1, y: 0, transition: { duration: reduceMotion ? 0 : 0.35 } } }}>Thoughtful</motion.span>{" "}{["projects", "built", "to", "make", "an", "impact"].map((word, index) => <motion.span key={`${word}-${index}`} variants={{ hidden: { opacity: reduceMotion ? 1 : 0, y: reduceMotion ? 0 : 12 }, visible: { opacity: 1, y: 0, transition: { duration: reduceMotion ? 0 : 0.35 } } }}>{word}{index === 0 ? <br className={styles.headingBreak} /> : " "}</motion.span>)}</motion.h2>
-          <p className="section-subtitle">A selection of digital products, experiments, and ideas brought to life.</p>
+          <span className="section-kicker">{isListingPage ? "Complete collection" : "Selected work"}</span>
+          {isListingPage ? <motion.h1 className="section-title" initial="hidden" whileInView="visible" viewport={{ once: true }} variants={{ hidden: {}, visible: { transition: { staggerChildren: reduceMotion ? 0 : 0.07 } } }}>{"All Projects".split(" ").map((word) => <motion.span key={word} className={styles.headingWord} variants={{ hidden: { opacity: reduceMotion ? 1 : 0, y: reduceMotion ? 0 : 12 }, visible: { opacity: 1, y: 0, transition: { duration: reduceMotion ? 0 : 0.35 } } }}>{word}{" "}</motion.span>)}</motion.h1> : <motion.h2 className="section-title" initial="hidden" whileInView="visible" viewport={{ once: true }} variants={{ hidden: {}, visible: { transition: { staggerChildren: reduceMotion ? 0 : 0.07 } } }}><motion.span className={styles.headingWord} variants={{ hidden: { opacity: reduceMotion ? 1 : 0, y: reduceMotion ? 0 : 12 }, visible: { opacity: 1, y: 0, transition: { duration: reduceMotion ? 0 : 0.35 } } }}>Thoughtful</motion.span>{" "}{["projects", "built", "to", "make", "an", "impact"].map((word, index) => <motion.span key={`${word}-${index}`} variants={{ hidden: { opacity: reduceMotion ? 1 : 0, y: reduceMotion ? 0 : 12 }, visible: { opacity: 1, y: 0, transition: { duration: reduceMotion ? 0 : 0.35 } } }}>{word}{index === 0 ? <br className={styles.headingBreak} /> : " "}</motion.span>)}</motion.h2>}
+          <p className="section-subtitle">{isListingPage ? "Explore published products, experiments, and ideas brought to life." : "A selection of digital products, experiments, and ideas brought to life."}</p>
         </header>
 
         {projects.length > 0 && <div className={styles.filters} role="tablist" aria-label="Filter projects by category">{tabs.map((tab, index) => <button key={tab} ref={(node) => { tabRefs.current[index] = node; }} id={`project-tab-${index}`} type="button" role="tab" aria-selected={selectedTab === tab} aria-controls="project-tabpanel" tabIndex={selectedTab === tab ? 0 : -1} onClick={() => setActiveCategory(tab)} onKeyDown={(event) => onTabKeyDown(event, index)} className={`${styles.filterTab} ${selectedTab === tab ? styles.filterActive : ""}`}>{tab}</button>)}</div>}
@@ -146,9 +155,10 @@ export default function Projects({ result }: Props) {
             </motion.div> : !featured ? <p className={styles.emptyFilter}>No projects in this category yet.</p> : null}
           </div>
         )}
+        {!isListingPage && projects.length > 4 && <div className={styles.moreProjectsWrap}><Link className={styles.moreProjects} href={selectedTab === "All" ? "/projects" : `/projects?category=${encodeURIComponent(selectedTab)}`}>View More Projects<ArrowUpRight size={16} aria-hidden="true" /></Link></div>}
         {hasTechnologies && <div className={styles.marqueeLabel}><span>Built with</span><ArrowDown size={13} aria-hidden="true" /></div>}
         <TechMarquee projects={projects} reduceMotion={reduceMotion} />
-      </Container>
+      </Container></div>
     </section>
   );
 }
