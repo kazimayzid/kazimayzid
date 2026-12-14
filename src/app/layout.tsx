@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Outfit } from "next/font/google";
+import { Inter, Outfit } from "next/font/google";
 import "aos/dist/aos.css";
 import "../index.css";
 import AOSInitializer from "../components/aos/AOSInitializer";
@@ -7,9 +7,17 @@ import ThemeScript from "../components/theme/ThemeScript";
 
 const outfit = Outfit({
   subsets: ["latin"],
-  weight: ["300", "400", "500", "600"],
+  weight: ["400", "500", "600"],
   variable: "--font-outfit",
   display: "swap",
+});
+
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-inter-local",
+  display: "swap",
+  preload: false,
+  fallback: ["Arial", "Noto Sans Bengali", "sans-serif"],
 });
 
 export const metadata: Metadata = {
@@ -30,7 +38,7 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" data-theme="dark" suppressHydrationWarning>
-      <body className={outfit.variable}>
+      <body className={`${outfit.variable} ${inter.variable}`}>
         <ThemeScript />
         <AOSInitializer />
         {children}

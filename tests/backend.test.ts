@@ -16,6 +16,36 @@ import { isSameOriginMutation } from "../src/server/request-security";
 import { MAX_ADMIN_PASSWORD_LENGTH, MIN_ADMIN_PASSWORD_LENGTH, SubmissionGate, submitPasswordResetRequest, validateAdminPassword } from "../src/lib/auth/password-reset";
 import { ABOUT_CONTENT_KEY, aboutContentSchema, aboutMutationSchema, defaultAboutContent } from "../src/lib/about/schema";
 import { getPublicAboutContent, saveAboutContent } from "../src/server/about-content";
+import { buildEmailUrl, buildTelephoneUrl, buildWhatsAppUrl, getPublicTelegramUrl, publicContactConfig } from "../src/data/public-contact";
+
+test("public WhatsApp links require a configured international number and safely encode the message", () => {
+  assert.equal(buildWhatsAppUrl(publicContactConfig.whatsappNumber, publicContactConfig.whatsappPrefilledMessage), null);
+  const link = buildWhatsAppUrl("+44 (20) 7946-0958", "Hello there & thanks!");
+  assert.ok(link);
+  const url = new URL(link);
+  assert.equal(url.origin + url.pathname, "https://wa.me/442079460958");
+  assert.equal(url.searchParams.get("text"), "Hello there & thanks!");
+  assert.equal(buildWhatsAppUrl("12345", "Hello"), null);
+});
+
+test("public telephone link preserves the existing phone contact using the shared configuration", () => {
+  assert.equal(buildTelephoneUrl(publicContactConfig.phoneNumber), "tel:+8801314033280");
+  assert.equal(buildTelephoneUrl("not a phone number"), null);
+});
+
+test("public email link validates and uses the shared contact configuration", () => {
+  assert.equal(buildEmailUrl(publicContactConfig.emailAddress), "mailto:kazimayzid.dev@gmail.com");
+  assert.equal(buildEmailUrl("not an email"), null);
+});
+
+test("public Telegram links use only a configured or visible personal t.me profile", () => {
+  assert.equal(getPublicTelegramUrl([]), null);
+  assert.equal(getPublicTelegramUrl([{ platform: "telegram", href: "https://t.me/@mayzid_dev" }]), "https://t.me/mayzid_dev");
+  assert.equal(getPublicTelegramUrl([], "@mayzid_dev"), "https://t.me/mayzid_dev");
+  assert.equal(getPublicTelegramUrl([{ platform: "telegram", href: "https://t.me/samplebot" }]), null);
+  assert.equal(getPublicTelegramUrl([{ platform: "telegram", href: "https://t.me/mayzid_dev/joinchat" }]), null);
+  assert.equal(getPublicTelegramUrl([{ platform: "github", href: "https://t.me/mayzid_dev" }]), null);
+});
 
 test("server environment accepts pooled and optional direct PostgreSQL URLs", () => {
   assert.deepEqual(

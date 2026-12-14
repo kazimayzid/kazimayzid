@@ -23,8 +23,8 @@ export default function FlutedGlass({ count = STRIP_COUNT, className = "" }) {
 
     const apply = () => {
       strips.forEach((strip, index) => {
-        const emphasis = 1 + 1.7 * Math.exp(-((index - position) ** 2) / (2 * 1.21));
-        strip.style.flexGrow = emphasis.toFixed(3);
+        const scale = 1 + 1.7 * Math.exp(-((index - position) ** 2) / (2 * 1.21));
+        strip.style.setProperty("--strip-scale", scale.toFixed(3));
       });
     };
 

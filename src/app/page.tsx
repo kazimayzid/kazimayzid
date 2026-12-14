@@ -33,7 +33,7 @@ export default async function HomePage() {
           <Scroll />
           <Suspense fallback={<ProjectsLoading />}><ProjectsSection /></Suspense>
           <Services />
-          <ContactMe />
+          <ContactMe socialLinks={heroSettings.socialLinks} />
           <Footer />
         </div>
       </main>

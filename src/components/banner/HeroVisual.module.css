@@ -62,16 +62,16 @@
   transition: color .25s ease, background-color .25s ease, border-color .25s ease, box-shadow .25s ease;
 }
 .previewHeader { display: flex; align-items: center; gap: .5rem; padding: .625rem .75rem; border-bottom: 1px solid var(--hero-visual-border); background: var(--hero-visual-preview-header); transition: background-color .25s ease, border-color .25s ease; }
-.address { overflow: hidden; max-width: 65%; margin-left: .5rem; border: 1px solid var(--hero-visual-border); border-radius: .35rem; padding: .125rem .625rem; background: var(--surface); color: var(--hero-visual-preview-muted); font: 400 11px/1.5 ui-sans-serif, system-ui, sans-serif; text-overflow: ellipsis; white-space: nowrap; transition: color .25s ease, background-color .25s ease, border-color .25s ease; }
+.address { overflow: hidden; max-width: 65%; margin-left: .5rem; border: 1px solid var(--hero-visual-border); border-radius: .35rem; padding: .125rem .625rem; background: var(--surface); color: var(--hero-visual-preview-muted); font: 400 11px/1.5 var(--public-font-body, system-ui), sans-serif; text-overflow: ellipsis; white-space: nowrap; transition: color .25s ease, background-color .25s ease, border-color .25s ease; }
 .previewBody { position: relative; display: flex; min-height: 9.5rem; flex-direction: column; gap: .5rem; padding: 1rem; }
-.live { position: absolute; top: .625rem; right: .75rem; color: color-mix(in srgb, var(--success) 42%, var(--text)); font: 700 11px/1.4 ui-sans-serif, system-ui, sans-serif; }
+.live { position: absolute; top: .625rem; right: .75rem; color: color-mix(in srgb, var(--success) 42%, var(--text)); font: 600 11px/1.4 var(--public-font-body, system-ui), sans-serif; }
 .avatar { width: 2.25rem; height: 2.25rem; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent-strong)); }
-.previewName { color: var(--hero-visual-preview-text); font: 700 18px/1.3 ui-sans-serif, system-ui, sans-serif; transition: color .25s ease; }
-.previewRole { color: var(--accent-strong); font: 600 13px/1.4 ui-sans-serif, system-ui, sans-serif; transition: color .25s ease; }
+.previewName { color: var(--hero-visual-preview-text); font: 600 18px/1.3 var(--public-font-display, system-ui), sans-serif; transition: color .25s ease; }
+.previewRole { color: var(--accent-strong); font: 500 13px/1.4 var(--public-font-body, system-ui), sans-serif; transition: color .25s ease; }
 .techList { display: flex; flex-wrap: wrap; gap: .375rem; }
-.techPill { border: 1px solid var(--hero-visual-border); border-radius: 999px; padding: .125rem .625rem; background: var(--hero-visual-preview-chip); color: var(--accent-strong); font: 600 11px/1.5 ui-sans-serif, system-ui, sans-serif; transition: color .25s ease, background-color .25s ease, border-color .25s ease; }
-.previewButton { width: fit-content; border-radius: 999px; padding: .375rem .75rem; background: var(--text); color: var(--page-background); font: 600 11px/1.4 ui-sans-serif, system-ui, sans-serif; transition: color .25s ease, background-color .25s ease; }
-.badge { z-index: 3; border: 1px solid var(--hero-visual-badge-border); border-radius: 999px; background: var(--hero-visual-badge-bg); padding: .375rem .875rem; color: var(--hero-visual-badge-text); box-shadow: var(--hero-visual-shadow); backdrop-filter: blur(10px); font: 600 12px/1.4 ui-sans-serif, system-ui, sans-serif; white-space: nowrap; transition: color .25s ease, background-color .25s ease, border-color .25s ease, box-shadow .25s ease; }
+.techPill { border: 1px solid var(--hero-visual-border); border-radius: 999px; padding: .125rem .625rem; background: var(--hero-visual-preview-chip); color: var(--accent-strong); font: 500 11px/1.5 var(--public-font-body, system-ui), sans-serif; transition: color .25s ease, background-color .25s ease, border-color .25s ease; }
+.previewButton { width: fit-content; border-radius: 999px; padding: .375rem .75rem; background: var(--text); color: var(--page-background); font: 600 11px/1.4 var(--public-font-body, system-ui), sans-serif; transition: color .25s ease, background-color .25s ease; }
+.badge { z-index: 3; border: 1px solid var(--hero-visual-badge-border); border-radius: 999px; background: var(--hero-visual-badge-bg); padding: .375rem .875rem; color: var(--hero-visual-badge-text); box-shadow: var(--hero-visual-shadow); backdrop-filter: blur(10px); font: 500 12px/1.4 var(--public-font-body, system-ui), sans-serif; white-space: nowrap; transition: color .25s ease, background-color .25s ease, border-color .25s ease, box-shadow .25s ease; }
 
 @keyframes cursor-pulse { 50% { opacity: 0; } }
 

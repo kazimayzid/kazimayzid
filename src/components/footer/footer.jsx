@@ -3,8 +3,11 @@ import Container from "../container/Container";
 import whatsApp from "../../assets/whatsapp.png";
 import gmail from "../../assets/gmail.png";
 import { portfolioSocialLinks } from "../../data/portfolio-links";
+import { buildEmailUrl, buildTelephoneUrl, publicContactConfig } from "../../data/public-contact";
 
 export default function Footer() {
+  const telephoneUrl = buildTelephoneUrl(publicContactConfig.phoneNumber);
+  const emailUrl = buildEmailUrl(publicContactConfig.emailAddress);
   return (
     <footer className="portfolio-footer">
       <Container>
@@ -18,8 +21,8 @@ export default function Footer() {
             ))}
           </div>
           <div className="footer-contact">
-            <a href="tel:+8801314033280"><img src={whatsApp.src} alt="" aria-hidden="true" />01314033280</a>
-            <a href="mailto:kazimayzid.dev@gmail.com"><img src={gmail.src} alt="" aria-hidden="true" />kazimayzid.dev@gmail.com</a>
+            {telephoneUrl && <a href={telephoneUrl}><img src={whatsApp.src} alt="" aria-hidden="true" />{publicContactConfig.phoneDisplay}</a>}
+            {emailUrl && <a href={emailUrl}><img src={gmail.src} alt="" aria-hidden="true" />{publicContactConfig.emailAddress}</a>}
           </div>
         </div>
       </Container>
