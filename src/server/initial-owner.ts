@@ -14,11 +14,24 @@ export function getAllowlistedAdminEmail(): string | null {
   return getSingleAdminEmail();
 }
 
+export type InitialOwnerSetupBlockReason =
+  | "setup_flag_disabled"
+  | "not_production_deployment"
+  | "branch_not_production"
+  | "branch_id_missing";
+
+export function getInitialOwnerSetupBlockReason(
+  env: Record<string, string | undefined> = process.env,
+): InitialOwnerSetupBlockReason | null {
+  if (env.NEON_ADMIN_INITIAL_SETUP_ENABLED !== "true") return "setup_flag_disabled";
+  if (env.VERCEL_ENV !== "production") return "not_production_deployment";
+  if (env.NEON_BRANCH !== "production") return "branch_not_production";
+  if (!env.NEON_BRANCH_ID) return "branch_id_missing";
+  return null;
+}
+
 export function isInitialOwnerSetupAllowed(env: Record<string, string | undefined> = process.env): boolean {
-  return env.NEON_ADMIN_INITIAL_SETUP_ENABLED === "true"
-    && env.VERCEL_ENV === "production"
-    && env.NEON_BRANCH === "production"
-    && Boolean(env.NEON_BRANCH_ID);
+  return getInitialOwnerSetupBlockReason(env) === null;
 }
 
 export function getInitialOwnerEmail(): string | null {

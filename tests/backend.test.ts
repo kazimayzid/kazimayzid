@@ -6,7 +6,7 @@ import { parseServerEnv } from "../src/lib/env";
 import { getDb } from "../src/server/db";
 import { getAdminEmails, getSingleAdminEmail, normalizeEmail, resolveAdminAccess } from "../src/server/admin-policy";
 import { rejectPublicSignup } from "../src/server/auth-routes";
-import { canRequestInitialPassword, getAdminAuthOrigin, getAllowlistedAdminEmail, isInitialOwnerSetupAllowed } from "../src/server/initial-owner";
+import { canRequestInitialPassword, getAdminAuthOrigin, getAllowlistedAdminEmail, getInitialOwnerSetupBlockReason, isInitialOwnerSetupAllowed } from "../src/server/initial-owner";
 import { projectInputSchema, slugifyProjectTitle } from "../src/lib/projects/schema";
 import { defaultHeroSettings, heroSettingsUpdateSchema, parseHeroSettingValue, socialLinkInputSchema } from "../src/lib/hero-settings/schema";
 import { isPdfFile, isPrivateHeroCvStorageKey } from "../src/server/hero-cv";
@@ -170,6 +170,11 @@ test("initial setup is disabled by default and unavailable to Preview deployment
   assert.equal(isInitialOwnerSetupAllowed({ VERCEL_ENV: "production", NEON_BRANCH: "production", NEON_BRANCH_ID: "br-prod", NEON_ADMIN_INITIAL_SETUP_ENABLED: "true" }), true);
   assert.equal(isInitialOwnerSetupAllowed({ NEON_BRANCH: "development", NEON_BRANCH_ID: "br-little-darkness-bix06uco", NEON_ADMIN_INITIAL_SETUP_ENABLED: "true" }), false);
   assert.equal(isInitialOwnerSetupAllowed({ VERCEL_ENV: "development", NEON_BRANCH: "production", NEON_BRANCH_ID: "br-prod", NEON_ADMIN_INITIAL_SETUP_ENABLED: "true" }), false);
+  assert.equal(getInitialOwnerSetupBlockReason({ VERCEL_ENV: "production", NEON_BRANCH: "production", NEON_BRANCH_ID: "br-prod" }), "setup_flag_disabled");
+  assert.equal(getInitialOwnerSetupBlockReason({ VERCEL_ENV: "preview", NEON_BRANCH: "production", NEON_BRANCH_ID: "br-prod", NEON_ADMIN_INITIAL_SETUP_ENABLED: "true" }), "not_production_deployment");
+  assert.equal(getInitialOwnerSetupBlockReason({ VERCEL_ENV: "production", NEON_BRANCH: "development", NEON_BRANCH_ID: "br-dev", NEON_ADMIN_INITIAL_SETUP_ENABLED: "true" }), "branch_not_production");
+  assert.equal(getInitialOwnerSetupBlockReason({ VERCEL_ENV: "production", NEON_BRANCH: "production", NEON_ADMIN_INITIAL_SETUP_ENABLED: "true" }), "branch_id_missing");
+  assert.equal(getInitialOwnerSetupBlockReason({ VERCEL_ENV: "production", NEON_BRANCH: "production", NEON_BRANCH_ID: "br-prod", NEON_ADMIN_INITIAL_SETUP_ENABLED: "true" }), null);
 });
 
 test("initial password setup requires the existing owner and no established credential password", () => {
@@ -196,6 +201,11 @@ test("initial setup and recovery remain allowlisted without exposing identity cr
       readFile(new URL("../src/server/initial-owner.ts", import.meta.url), "utf8"),
     ]);
     assert.match(initialRoute, /canRequestInitialPassword\(owner\)/);
+    assert.match(initialRoute, /logSetupFailure\("environment_gate"/);
+    assert.match(initialRoute, /logSetupFailure\("owner_state_lookup"/);
+    assert.match(initialRoute, /logSetupFailure\("canonical_origin"/);
+    assert.match(initialRoute, /logSetupFailure\("password_reset_provider"/);
+    assert.doesNotMatch(initialRoute, /console\.(?:error|warn)\([^\n]*(?:error\.message|request\.url|email,|token,|password,|cookie|authorization)/i);
     assert.doesNotMatch(initialRoute, /signUp|createUser|createBranchNeonAuthNewUser/);
     assert.match(ownerSource, /if \(rows\.length !== 1\) return null/);
     assert.match(ownerSource, /a\."providerId" = 'credential'[\s\S]*a\.password IS NOT NULL[\s\S]*a\.password <> ''/);
