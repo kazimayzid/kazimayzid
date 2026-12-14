@@ -6,9 +6,37 @@ export { isSameOriginMutation as isSameOriginRequest } from "@/server/request-se
 
 export type InitialOwnerState = { verified: boolean; hasPasswordCredential: boolean };
 
-export function getInitialOwnerEmail(): string | null {
-  if (process.env.NEON_BRANCH !== "development" || process.env.NEON_BRANCH_ID !== "br-little-darkness-bix06uco") return null;
+export function getAllowlistedAdminEmail(): string | null {
   return getSingleAdminEmail();
+}
+
+export function isInitialOwnerSetupAllowed(env: Record<string, string | undefined> = process.env): boolean {
+  if (env.NEON_ADMIN_INITIAL_SETUP_ENABLED !== "true" || env.VERCEL_ENV === "preview") return false;
+  if (env.VERCEL_ENV === "production") return env.NEON_BRANCH === "production" && Boolean(env.NEON_BRANCH_ID);
+  return env.NEON_BRANCH === "development" && env.NEON_BRANCH_ID === "br-little-darkness-bix06uco";
+}
+
+export function getInitialOwnerEmail(): string | null {
+  return isInitialOwnerSetupAllowed() ? getAllowlistedAdminEmail() : null;
+}
+
+export function getAdminAuthOrigin(requestUrl: string, env: Record<string, string | undefined> = process.env): string | null {
+  let requestOrigin: string;
+  try {
+    requestOrigin = new URL(requestUrl).origin;
+  } catch {
+    return null;
+  }
+
+  const configuredOrigin = env.NEXT_PUBLIC_SITE_URL;
+  if (env.VERCEL_ENV === "production" && !configuredOrigin) return null;
+  if (!configuredOrigin) return requestOrigin;
+  try {
+    const expectedOrigin = new URL(configuredOrigin).origin;
+    return expectedOrigin === requestOrigin ? expectedOrigin : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function readInitialOwnerState(email: string): Promise<InitialOwnerState | null> {

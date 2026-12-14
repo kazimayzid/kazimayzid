@@ -10,9 +10,8 @@ export function normalizeEmail(email: string): string {
 }
 
 export function getAdminEmails(value = process.env.NEON_ADMIN_EMAILS ?? ""): Set<string> {
-  return new Set(value.split(",").map(normalizeEmail).filter((email) =>
-    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),
-  ));
+  const owner = getSingleAdminEmail(value);
+  return owner ? new Set([owner]) : new Set();
 }
 
 export function getSingleAdminEmail(value = process.env.NEON_ADMIN_EMAILS ?? ""): string | null {

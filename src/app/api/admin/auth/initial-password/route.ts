@@ -1,5 +1,5 @@
 import { auth } from "@/lib/auth/server";
-import { getInitialOwnerEmail, isSameOriginRequest, readInitialOwnerState } from "@/server/initial-owner";
+import { getAdminAuthOrigin, getInitialOwnerEmail, isSameOriginRequest, readInitialOwnerState } from "@/server/initial-owner";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,20 +18,14 @@ export async function POST(request: Request) {
   } catch {
     return Response.json({ error: "Initial password setup is unavailable." }, { status: 503 });
   }
-  if (!owner) return Response.json({ error: "Initial password setup is unavailable." }, { status: 404 });
+  if (!owner || owner.verified) return Response.json({ error: "Initial password setup is unavailable." }, { status: 404 });
   if (!owner.hasPasswordCredential) return Response.json({ error: "Password setup is unavailable for this account." }, { status: 409 });
   if (Date.now() - lastRequestAt < resendCooldownMs) {
     return Response.json({ error: "Please wait before requesting another setup link." }, { status: 429 });
   }
 
-  const requestUrl = new URL(request.url);
-  const origin = requestUrl.origin;
-  const configuredOrigin = process.env.NEXT_PUBLIC_SITE_URL
-    ? new URL(process.env.NEXT_PUBLIC_SITE_URL).origin
-    : origin;
-  if (configuredOrigin !== origin || requestUrl.protocol !== "http:" || !["localhost", "127.0.0.1"].includes(requestUrl.hostname)) {
-    return Response.json({ error: "Initial password setup is unavailable." }, { status: 503 });
-  }
+  const configuredOrigin = getAdminAuthOrigin(request.url);
+  if (!configuredOrigin) return Response.json({ error: "Initial password setup is unavailable." }, { status: 503 });
 
   lastRequestAt = Date.now();
   try {

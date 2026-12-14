@@ -6,6 +6,7 @@ import { parseServerEnv } from "../src/lib/env";
 import { getDb } from "../src/server/db";
 import { getAdminEmails, getSingleAdminEmail, normalizeEmail, resolveAdminAccess } from "../src/server/admin-policy";
 import { rejectPublicSignup } from "../src/server/auth-routes";
+import { getAdminAuthOrigin, isInitialOwnerSetupAllowed } from "../src/server/initial-owner";
 import { projectInputSchema, slugifyProjectTitle } from "../src/lib/projects/schema";
 import { defaultHeroSettings, heroSettingsUpdateSchema, parseHeroSettingValue, socialLinkInputSchema } from "../src/lib/hero-settings/schema";
 import { isPdfFile, isPrivateHeroCvStorageKey } from "../src/server/hero-cv";
@@ -130,9 +131,10 @@ test("admin authorization fails closed for absent, errored, expired, unverified,
   assert.equal((await reject(validAdminSession)).response.status, 403);
 });
 
-test("admin email configuration trims, lowercases, and ignores malformed entries", () => {
+test("single-owner email configuration trims and lowercases only one valid entry", () => {
   assert.equal(normalizeEmail(" Owner@Example.com "), "owner@example.com");
-  assert.deepEqual([...getAdminEmails(" , owner@example.com,not-an-email,ADMIN@example.org ")], ["owner@example.com", "admin@example.org"]);
+  assert.deepEqual([...getAdminEmails(" Owner@Example.com ")], ["owner@example.com"]);
+  assert.deepEqual([...getAdminEmails("owner@example.com,admin@example.org")], []);
   assert.equal(getAdminEmails("").size, 0);
 });
 
@@ -145,22 +147,55 @@ test("single-owner configuration requires exactly one valid email address", () =
   assert.equal(getSingleAdminEmail("owner@example.com,invalid-email"), null);
 });
 
-test("Auth proxy rejects account-creating flows while preserving password login, logout, reset, verify, and session flows", async () => {
-  const signup = await rejectPublicSignup(new Request("https://portfolio.test/api/auth/sign-up/email", { method: "POST" }));
-  assert.equal(signup?.status, 403);
-  const socialSignup = await rejectPublicSignup(new Request("https://portfolio.test/api/auth/sign-in/social", { method: "POST" }));
-  assert.equal(socialSignup?.status, 403);
-  const otpSignup = await rejectPublicSignup(new Request("https://portfolio.test/api/auth/sign-in/email-otp", { method: "POST" }));
-  assert.equal(otpSignup?.status, 403);
-  const otpLoginRequest = new Request("https://portfolio.test/api/auth/email-otp/send-verification-otp", { method: "POST", body: JSON.stringify({ type: "sign-in", email: "new@example.com" }) });
-  assert.equal((await rejectPublicSignup(otpLoginRequest))?.status, 403);
-  for (const type of ["email-verification", "forget-password"]) {
-    const allowedOtp = new Request("https://portfolio.test/api/auth/email-otp/send-verification-otp", { method: "POST", body: JSON.stringify({ type, email: "owner@example.com" }) });
-    assert.equal(await rejectPublicSignup(allowedOtp), undefined);
+test("Auth proxy only exposes password sign-in, sign-out, session lookup, and token-based reset", async () => {
+  for (const [path, method] of [["sign-in/email", "POST"], ["sign-out", "POST"], ["get-session", "GET"], ["reset-password", "POST"]]) {
+    assert.equal(await rejectPublicSignup(new Request(`https://portfolio.test/api/auth/${path}`, { method })), undefined);
   }
-  for (const path of ["sign-in/email", "sign-out", "get-session", "request-password-reset", "reset-password", "send-verification-otp", "verify-email"]) {
-    assert.equal(await rejectPublicSignup(new Request(`https://portfolio.test/api/auth/${path}`, { method: "POST" })), undefined);
+  for (const path of [
+    "sign-up/email", "%73ign-up/email", "sign-up/anonymous", "sign-in/social", "sign-in/email-otp", "sign-in/magic-link",
+    "magic-link/send", "phone-number/send-otp", "oauth2/authorize", "email-otp/send-verification-otp",
+    "request-password-reset", "send-verification-otp", "verify-email", "organization/create",
+  ]) {
+    const rejected = await rejectPublicSignup(new Request(`https://portfolio.test/api/auth/${path}`, { method: "POST" }));
+    assert.ok(rejected && [403, 404].includes(rejected.status), `${path} must not be exposed`);
   }
+  assert.equal((await rejectPublicSignup(new Request("https://portfolio.test/api/auth/get-session", { method: "POST" })))?.status, 404);
+  assert.ok([403, 404].includes((await rejectPublicSignup(new Request("https://portfolio.test/api/auth/sign-in/email/extra", { method: "POST" })))?.status ?? 200));
+});
+
+test("initial setup is disabled by default and unavailable to Preview deployments", () => {
+  assert.equal(isInitialOwnerSetupAllowed({ VERCEL_ENV: "production", NEON_BRANCH: "production", NEON_BRANCH_ID: "br-prod" }), false);
+  assert.equal(isInitialOwnerSetupAllowed({ VERCEL_ENV: "preview", NEON_BRANCH: "production", NEON_BRANCH_ID: "br-prod", NEON_ADMIN_INITIAL_SETUP_ENABLED: "true" }), false);
+  assert.equal(isInitialOwnerSetupAllowed({ VERCEL_ENV: "production", NEON_BRANCH: "development", NEON_BRANCH_ID: "br-dev", NEON_ADMIN_INITIAL_SETUP_ENABLED: "true" }), false);
+  assert.equal(isInitialOwnerSetupAllowed({ VERCEL_ENV: "production", NEON_BRANCH: "production", NEON_BRANCH_ID: "br-prod", NEON_ADMIN_INITIAL_SETUP_ENABLED: "true" }), true);
+  assert.equal(isInitialOwnerSetupAllowed({ NEON_BRANCH: "development", NEON_BRANCH_ID: "br-little-darkness-bix06uco", NEON_ADMIN_INITIAL_SETUP_ENABLED: "true" }), true);
+});
+
+test("auth email links use the configured canonical origin and require it in Production", () => {
+  assert.equal(getAdminAuthOrigin("https://mayzid.dev/api/admin/auth/password-reset", { VERCEL_ENV: "production" }), null);
+  assert.equal(getAdminAuthOrigin("https://mayzid.dev/api/admin/auth/password-reset", { VERCEL_ENV: "production", NEXT_PUBLIC_SITE_URL: "https://mayzid.dev" }), "https://mayzid.dev");
+  assert.equal(getAdminAuthOrigin("https://preview.example/api/admin/auth/password-reset", { VERCEL_ENV: "preview", NEXT_PUBLIC_SITE_URL: "https://mayzid.dev" }), null);
+  assert.equal(getAdminAuthOrigin("http://localhost:3000/api/admin/auth/password-reset", {}), "http://localhost:3000");
+});
+
+test("public Admin auth pages bypass the Admin guard and redirects target the login page", async () => {
+  const proxy = await readFile(fileURLToPath(new URL("../proxy.ts", import.meta.url)), "utf8");
+  assert.match(proxy, /loginUrl:\s*["']\/admin\/login["']/);
+  for (const path of ["/admin/login", "/admin/forgot-password", "/admin/reset-password"]) assert.ok(proxy.includes(path));
+  const signInRedirect = await readFile(fileURLToPath(new URL("../src/app/auth/sign-in/page.tsx", import.meta.url)), "utf8");
+  assert.match(signInRedirect, /redirect\(redirectTo\s*\?/);
+  assert.match(signInRedirect, /\/admin\/login/);
+});
+
+test("the Auth catch-all delegates to the restrictive proxy and recovery pins requests to the owner", async () => {
+  const authRoute = await readFile(fileURLToPath(new URL("../src/app/api/auth/[...path]/route.ts", import.meta.url)), "utf8");
+  assert.match(authRoute, /rejectPublicSignup\(request\)/);
+  assert.doesNotMatch(authRoute, /auth\.signUp/);
+  const recoveryRoute = await readFile(fileURLToPath(new URL("../src/app/api/admin/auth/password-reset/route.ts", import.meta.url)), "utf8");
+  assert.match(recoveryRoute, /getAllowlistedAdminEmail\(\)/);
+  assert.match(recoveryRoute, /if \(email !== ownerEmail\) return Response\.json\(\{ ok: true \}/);
+  const setupRoute = await readFile(fileURLToPath(new URL("../src/app/api/admin/auth/initial-password/route.ts", import.meta.url)), "utf8");
+  assert.match(setupRoute, /if \(!owner \|\| owner\.verified\)/);
 });
 
 test("admin reset password policy accepts 8 through 128 characters and requires exact confirmation", () => {

@@ -1,5 +1,5 @@
 import { auth } from "@/lib/auth/server";
-import { getInitialOwnerEmail, isSameOriginRequest, readInitialOwnerState } from "@/server/initial-owner";
+import { getAdminAuthOrigin, getAllowlistedAdminEmail, isSameOriginRequest, readInitialOwnerState } from "@/server/initial-owner";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,7 +15,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "Enter a valid email address." }, { status: 400 });
   }
   const email = body.email.trim().toLowerCase();
-  const ownerEmail = getInitialOwnerEmail();
+  const ownerEmail = getAllowlistedAdminEmail();
   if (!ownerEmail) return Response.json({ error: "Password recovery is unavailable." }, { status: 503 });
   if (email !== ownerEmail) return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
   if (Date.now() - lastRequestAt < resendCooldownMs) return Response.json({ error: "Please wait before requesting another link." }, { status: 429 });
@@ -23,9 +23,8 @@ export async function POST(request: Request) {
   try {
     const owner = await readInitialOwnerState(ownerEmail);
     if (!owner?.hasPasswordCredential) return Response.json({ error: "Password recovery is unavailable." }, { status: 503 });
-    const origin = new URL(request.url).origin;
-    const configuredOrigin = process.env.NEXT_PUBLIC_SITE_URL ? new URL(process.env.NEXT_PUBLIC_SITE_URL).origin : origin;
-    if (configuredOrigin !== origin) return Response.json({ error: "Password recovery is unavailable." }, { status: 503 });
+    const configuredOrigin = getAdminAuthOrigin(request.url);
+    if (!configuredOrigin) return Response.json({ error: "Password recovery is unavailable." }, { status: 503 });
     lastRequestAt = Date.now();
     const result = await auth.requestPasswordReset({ email: ownerEmail, redirectTo: new URL("/admin/reset-password", configuredOrigin).toString() });
     if (result.error) return Response.json({ error: "The reset email could not be sent. Try again later." }, { status: 502 });
