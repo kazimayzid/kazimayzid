@@ -1,5 +1,5 @@
 import { auth } from "@/lib/auth/server";
-import { getAdminAuthOrigin, getInitialOwnerEmail, isSameOriginRequest, readInitialOwnerState } from "@/server/initial-owner";
+import { canRequestInitialPassword, getAdminAuthOrigin, getInitialOwnerEmail, isSameOriginRequest, readInitialOwnerState } from "@/server/initial-owner";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,8 +18,8 @@ export async function POST(request: Request) {
   } catch {
     return Response.json({ error: "Initial password setup is unavailable." }, { status: 503 });
   }
-  if (!owner || owner.verified) return Response.json({ error: "Initial password setup is unavailable." }, { status: 404 });
-  if (!owner.hasPasswordCredential) return Response.json({ error: "Password setup is unavailable for this account." }, { status: 409 });
+  if (!owner) return Response.json({ error: "Initial password setup is unavailable." }, { status: 404 });
+  if (!canRequestInitialPassword(owner)) return Response.json({ error: "Initial password setup is unavailable for this account." }, { status: 409 });
   if (Date.now() - lastRequestAt < resendCooldownMs) {
     return Response.json({ error: "Please wait before requesting another setup link." }, { status: 429 });
   }

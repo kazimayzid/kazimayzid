@@ -6,14 +6,19 @@ export { isSameOriginMutation as isSameOriginRequest } from "@/server/request-se
 
 export type InitialOwnerState = { verified: boolean; hasPasswordCredential: boolean };
 
+export function canRequestInitialPassword(owner: InitialOwnerState | null): boolean {
+  return owner !== null && !owner.hasPasswordCredential;
+}
+
 export function getAllowlistedAdminEmail(): string | null {
   return getSingleAdminEmail();
 }
 
 export function isInitialOwnerSetupAllowed(env: Record<string, string | undefined> = process.env): boolean {
-  if (env.NEON_ADMIN_INITIAL_SETUP_ENABLED !== "true" || env.VERCEL_ENV === "preview") return false;
-  if (env.VERCEL_ENV === "production") return env.NEON_BRANCH === "production" && Boolean(env.NEON_BRANCH_ID);
-  return env.NEON_BRANCH === "development" && env.NEON_BRANCH_ID === "br-little-darkness-bix06uco";
+  return env.NEON_ADMIN_INITIAL_SETUP_ENABLED === "true"
+    && env.VERCEL_ENV === "production"
+    && env.NEON_BRANCH === "production"
+    && Boolean(env.NEON_BRANCH_ID);
 }
 
 export function getInitialOwnerEmail(): string | null {
@@ -45,7 +50,10 @@ export async function readInitialOwnerState(email: string): Promise<InitialOwner
     SELECT u."emailVerified" AS verified,
       EXISTS (
         SELECT 1 FROM neon_auth.account a
-        WHERE a."userId" = u.id AND a."providerId" = 'credential'
+        WHERE a."userId" = u.id
+          AND a."providerId" = 'credential'
+          AND a.password IS NOT NULL
+          AND a.password <> ''
       ) AS credential
     FROM neon_auth.user u
     WHERE lower(u.email) = ${email}

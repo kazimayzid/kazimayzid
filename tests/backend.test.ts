@@ -6,7 +6,7 @@ import { parseServerEnv } from "../src/lib/env";
 import { getDb } from "../src/server/db";
 import { getAdminEmails, getSingleAdminEmail, normalizeEmail, resolveAdminAccess } from "../src/server/admin-policy";
 import { rejectPublicSignup } from "../src/server/auth-routes";
-import { getAdminAuthOrigin, isInitialOwnerSetupAllowed } from "../src/server/initial-owner";
+import { canRequestInitialPassword, getAdminAuthOrigin, getAllowlistedAdminEmail, isInitialOwnerSetupAllowed } from "../src/server/initial-owner";
 import { projectInputSchema, slugifyProjectTitle } from "../src/lib/projects/schema";
 import { defaultHeroSettings, heroSettingsUpdateSchema, parseHeroSettingValue, socialLinkInputSchema } from "../src/lib/hero-settings/schema";
 import { isPdfFile, isPrivateHeroCvStorageKey } from "../src/server/hero-cv";
@@ -168,7 +168,51 @@ test("initial setup is disabled by default and unavailable to Preview deployment
   assert.equal(isInitialOwnerSetupAllowed({ VERCEL_ENV: "preview", NEON_BRANCH: "production", NEON_BRANCH_ID: "br-prod", NEON_ADMIN_INITIAL_SETUP_ENABLED: "true" }), false);
   assert.equal(isInitialOwnerSetupAllowed({ VERCEL_ENV: "production", NEON_BRANCH: "development", NEON_BRANCH_ID: "br-dev", NEON_ADMIN_INITIAL_SETUP_ENABLED: "true" }), false);
   assert.equal(isInitialOwnerSetupAllowed({ VERCEL_ENV: "production", NEON_BRANCH: "production", NEON_BRANCH_ID: "br-prod", NEON_ADMIN_INITIAL_SETUP_ENABLED: "true" }), true);
-  assert.equal(isInitialOwnerSetupAllowed({ NEON_BRANCH: "development", NEON_BRANCH_ID: "br-little-darkness-bix06uco", NEON_ADMIN_INITIAL_SETUP_ENABLED: "true" }), true);
+  assert.equal(isInitialOwnerSetupAllowed({ NEON_BRANCH: "development", NEON_BRANCH_ID: "br-little-darkness-bix06uco", NEON_ADMIN_INITIAL_SETUP_ENABLED: "true" }), false);
+  assert.equal(isInitialOwnerSetupAllowed({ VERCEL_ENV: "development", NEON_BRANCH: "production", NEON_BRANCH_ID: "br-prod", NEON_ADMIN_INITIAL_SETUP_ENABLED: "true" }), false);
+});
+
+test("initial password setup requires the existing owner and no established credential password", () => {
+  assert.equal(canRequestInitialPassword(null), false, "a missing owner identity cannot be provisioned by the app");
+  assert.equal(canRequestInitialPassword({ verified: false, hasPasswordCredential: false }), true);
+  assert.equal(canRequestInitialPassword({ verified: true, hasPasswordCredential: false }), true, "verified owners can set their first password without another OTP");
+  assert.equal(canRequestInitialPassword({ verified: false, hasPasswordCredential: true }), false);
+  assert.equal(canRequestInitialPassword({ verified: true, hasPasswordCredential: true }), false);
+});
+
+test("initial setup and recovery remain allowlisted without exposing identity creation", async () => {
+  const previousAllowlist = process.env.NEON_ADMIN_EMAILS;
+  const previousSetup = process.env.NEON_ADMIN_INITIAL_SETUP_ENABLED;
+  process.env.NEON_ADMIN_EMAILS = " Owner@Example.com ";
+  process.env.NEON_ADMIN_INITIAL_SETUP_ENABLED = "false";
+  try {
+    assert.equal(getAllowlistedAdminEmail(), "owner@example.com", "ordinary recovery stays available when initial setup is disabled");
+    const [initialRoute, recoveryRoute, verificationRoute, setupUi, authRoute, ownerSource] = await Promise.all([
+      readFile(new URL("../src/app/api/admin/auth/initial-password/route.ts", import.meta.url), "utf8"),
+      readFile(new URL("../src/app/api/admin/auth/password-reset/route.ts", import.meta.url), "utf8"),
+      readFile(new URL("../src/app/api/admin/auth/verify-email/route.ts", import.meta.url), "utf8"),
+      readFile(new URL("../src/components/auth/SetInitialPassword.tsx", import.meta.url), "utf8"),
+      readFile(new URL("../src/app/api/auth/[...path]/route.ts", import.meta.url), "utf8"),
+      readFile(new URL("../src/server/initial-owner.ts", import.meta.url), "utf8"),
+    ]);
+    assert.match(initialRoute, /canRequestInitialPassword\(owner\)/);
+    assert.doesNotMatch(initialRoute, /signUp|createUser|createBranchNeonAuthNewUser/);
+    assert.match(ownerSource, /if \(rows\.length !== 1\) return null/);
+    assert.match(ownerSource, /a\."providerId" = 'credential'[\s\S]*a\.password IS NOT NULL[\s\S]*a\.password <> ''/);
+    assert.match(recoveryRoute, /getAllowlistedAdminEmail\(\)/);
+    assert.doesNotMatch(recoveryRoute, /getInitialOwnerEmail|isInitialOwnerSetupAllowed/);
+    assert.match(verificationRoute, /if \(owner\.verified\) return Response\.json\(\{ ok: true, verified: true \}\)/);
+    assert.ok(verificationRoute.indexOf("if (owner.verified)") < verificationRoute.indexOf("sendVerificationOtp"));
+    assert.match(setupUi, /if \(result\.verified\) completePasswordReset\(\)/);
+    assert.match(setupUi, /action: "verify"/);
+    assert.match(authRoute, /rejectPublicSignup\(request\)/);
+    assert.doesNotMatch(authRoute, /auth\.signUp/);
+  } finally {
+    if (previousAllowlist === undefined) delete process.env.NEON_ADMIN_EMAILS;
+    else process.env.NEON_ADMIN_EMAILS = previousAllowlist;
+    if (previousSetup === undefined) delete process.env.NEON_ADMIN_INITIAL_SETUP_ENABLED;
+    else process.env.NEON_ADMIN_INITIAL_SETUP_ENABLED = previousSetup;
+  }
 });
 
 test("auth email links use the configured canonical origin and require it in Production", () => {
@@ -195,7 +239,8 @@ test("the Auth catch-all delegates to the restrictive proxy and recovery pins re
   assert.match(recoveryRoute, /getAllowlistedAdminEmail\(\)/);
   assert.match(recoveryRoute, /if \(email !== ownerEmail\) return Response\.json\(\{ ok: true \}/);
   const setupRoute = await readFile(fileURLToPath(new URL("../src/app/api/admin/auth/initial-password/route.ts", import.meta.url)), "utf8");
-  assert.match(setupRoute, /if \(!owner \|\| owner\.verified\)/);
+  assert.match(setupRoute, /if \(!owner\)/);
+  assert.match(setupRoute, /canRequestInitialPassword\(owner\)/);
 });
 
 test("admin reset password policy accepts 8 through 128 characters and requires exact confirmation", () => {
