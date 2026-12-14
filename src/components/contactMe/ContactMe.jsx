@@ -1,13 +1,112 @@
+"use client";
+
+import { useRef, useState } from "react";
 import Container from "../container/Container";
 import { ArrowUpRight, Send } from "lucide-react";
 import whatsApp from "../../assets/whatsapp.png";
+import { contactInquiryTypes, contactSubmissionSchema } from "../../lib/contact/schema";
 import { buildEmailUrl, buildTelephoneUrl, buildWhatsAppUrl, getPublicTelegramUrl, publicContactConfig } from "../../data/public-contact";
 
+const inquiryLabels = {
+  JOB_OPPORTUNITY: "Job Opportunity",
+  FREELANCE_PROJECT: "Freelance Project",
+  COLLABORATION: "Collaboration",
+  GENERAL_INQUIRY: "General Inquiry",
+  OTHER: "Other",
+};
+
+function getValidationErrors(result) {
+  if (result.success) return {};
+  const errors = {};
+  for (const issue of result.error.issues) {
+    const field = issue.path[0];
+    if (typeof field === "string" && field !== "website" && !errors[field]) errors[field] = issue.message;
+  }
+  return errors;
+}
+
 export default function ContactMe({ socialLinks = [] }) {
+  const formRef = useRef(null);
+  const submittingRef = useRef(false);
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [isFormValid, setIsFormValid] = useState(false);
+  const [submissionState, setSubmissionState] = useState("idle");
+  const [statusMessage, setStatusMessage] = useState("");
   const whatsappUrl = buildWhatsAppUrl(publicContactConfig.whatsappNumber, publicContactConfig.whatsappPrefilledMessage);
   const telephoneUrl = buildTelephoneUrl(publicContactConfig.phoneNumber);
   const emailUrl = buildEmailUrl(publicContactConfig.emailAddress);
   const telegramUrl = getPublicTelegramUrl(socialLinks);
+
+  const validateField = (event) => {
+    const form = event.currentTarget.form;
+    if (!form) return;
+    const result = contactSubmissionSchema.safeParse(Object.fromEntries(new FormData(form).entries()));
+    const errors = getValidationErrors(result);
+    setIsFormValid(result.success);
+    const fieldName = event.currentTarget.name;
+    setFieldErrors((previous) => {
+      const next = { ...previous };
+      if (errors[fieldName]) next[fieldName] = errors[fieldName];
+      else delete next[fieldName];
+      return next;
+    });
+  };
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (submittingRef.current || !formRef.current) return;
+
+    const form = formRef.current;
+    const result = contactSubmissionSchema.safeParse(Object.fromEntries(new FormData(form).entries()));
+    if (!result.success) {
+      setIsFormValid(false);
+      setFieldErrors(getValidationErrors(result));
+      setSubmissionState("error");
+      setStatusMessage("Please correct the highlighted fields and try again.");
+      return;
+    }
+
+    submittingRef.current = true;
+    setSubmissionState("submitting");
+    setStatusMessage("Sending your message…");
+
+    try {
+      const response = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(result.data),
+      });
+      const responseBody = await response.json().catch(() => null);
+
+      if (response.status === 400 && responseBody?.fieldErrors && typeof responseBody.fieldErrors === "object") {
+        setIsFormValid(false);
+        setFieldErrors(responseBody.fieldErrors);
+      }
+      if (!response.ok || responseBody?.success !== true) {
+        setSubmissionState("error");
+        setStatusMessage(responseBody?.error || "We couldn't send your message right now. Please try again later.");
+        return;
+      }
+
+      form.reset();
+      setIsFormValid(false);
+      setFieldErrors({});
+      setSubmissionState("success");
+      setStatusMessage(responseBody.message || "Thanks for reaching out. Your message has been received.");
+    } catch {
+      setSubmissionState("error");
+      setStatusMessage("We couldn't reach the server. Your message is still here; please try again.");
+    } finally {
+      submittingRef.current = false;
+    }
+  }
+
+  const fieldProps = (name) => ({
+    "aria-invalid": Boolean(fieldErrors[name]),
+    "aria-describedby": fieldErrors[name] ? `contact-error-${name}` : undefined,
+    onBlur: validateField,
+    onChange: validateField,
+  });
 
   return (
     <Container>
@@ -53,34 +152,41 @@ export default function ContactMe({ socialLinks = [] }) {
           </div>
           <div className="contact-form" role="group" aria-labelledby="contact-form-title" aria-describedby="contact-form-status">
             <h3 id="contact-form-title" className="contact-options-title">Send a message</h3>
-            <fieldset className="contact-fields" disabled>
-              <legend className="contact-visually-hidden">Contact form fields</legend>
+            <form ref={formRef} className="contact-fields" onSubmit={handleSubmit} noValidate>
+              <div className="contact-honeypot" aria-hidden="true">
+                <label htmlFor="contact-website">Leave this field empty</label>
+                <input id="contact-website" name="website" type="text" tabIndex={-1} autoComplete="off" />
+              </div>
               <div className="contact-field">
                 <label htmlFor="contact-name">Full name</label>
-                <input type="text" id="contact-name" name="name" className="glass-control" placeholder="Your name" autoComplete="name" required />
+                <input {...fieldProps("name")} type="text" id="contact-name" name="name" className="glass-control" placeholder="Your name" autoComplete="name" minLength={2} maxLength={100} required />
+                {fieldErrors.name && <span id="contact-error-name" className="contact-field-error" role="alert">{fieldErrors.name}</span>}
               </div>
               <div className="contact-field">
                 <label htmlFor="contact-email">Email address</label>
-                <input type="email" id="contact-email" name="email" className="glass-control" placeholder="you@example.com" autoComplete="email" required />
+                <input {...fieldProps("email")} type="email" id="contact-email" name="email" className="glass-control" placeholder="you@example.com" autoComplete="email" maxLength={254} required />
+                {fieldErrors.email && <span id="contact-error-email" className="contact-field-error" role="alert">{fieldErrors.email}</span>}
               </div>
               <div className="contact-field">
                 <label htmlFor="contact-inquiry">Inquiry type</label>
-                <select id="contact-inquiry" name="inquiryType" className="glass-control" required defaultValue="">
+                <select {...fieldProps("inquiryType")} id="contact-inquiry" name="inquiryType" className="glass-control" required defaultValue="">
                   <option value="" disabled>Select an inquiry type</option>
-                  <option>Job Opportunity</option>
-                  <option>Freelance Project</option>
-                  <option>Collaboration</option>
-                  <option>General Inquiry</option>
-                  <option>Other</option>
+                  {contactInquiryTypes.map((inquiryType) => <option key={inquiryType} value={inquiryType}>{inquiryLabels[inquiryType]}</option>)}
                 </select>
+                {fieldErrors.inquiryType && <span id="contact-error-inquiryType" className="contact-field-error" role="alert">{fieldErrors.inquiryType}</span>}
               </div>
-              <div className="contact-field">
+              <div className="contact-field contact-field-message">
                 <label htmlFor="contact-message">Message</label>
-                <textarea id="contact-message" name="message" rows="4" className="glass-control" placeholder="Tell me a little about what you have in mind." required />
+                <textarea {...fieldProps("message")} id="contact-message" name="message" rows="4" className="glass-control" placeholder="Tell me a little about what you have in mind." minLength={20} maxLength={5000} required />
+                {fieldErrors.message && <span id="contact-error-message" className="contact-field-error" role="alert">{fieldErrors.message}</span>}
               </div>
-              <button type="button" className="glass-button glass-button-primary contact-submit" disabled>Send message</button>
-            </fieldset>
-            <p id="contact-form-status" className="contact-form-status" role="status">Contact form submissions are coming in Phase 2. Please use the email or phone contact shown here.</p>
+              <button type="submit" className="glass-button glass-button-primary contact-submit" disabled={submissionState === "submitting" || !isFormValid}>
+                {submissionState === "submitting" ? "Sending…" : "Send message"}
+              </button>
+            </form>
+            <p id="contact-form-status" className={`contact-form-status contact-form-status-${submissionState}`} role={submissionState === "error" ? "alert" : "status"} aria-live={submissionState === "error" ? "assertive" : "polite"}>
+              {statusMessage}
+            </p>
           </div>
         </div>
       </section>

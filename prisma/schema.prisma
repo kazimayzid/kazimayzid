@@ -40,6 +40,16 @@ enum ContactMessageStatus {
   @@map("contact_message_status")
 }
 
+enum ContactInquiryType {
+  JOB_OPPORTUNITY
+  FREELANCE_PROJECT
+  COLLABORATION
+  GENERAL_INQUIRY
+  OTHER
+
+  @@map("contact_inquiry_type")
+}
+
 model Profile {
   id              String   @id @default(cuid())
   singletonKey    Int      @unique @default(1)
@@ -203,17 +213,22 @@ model Resume {
 }
 
 model ContactMessage {
-  id        String               @id @default(cuid())
-  fullName  String
-  email     String
-  subject   String?
-  message   String
-  status    ContactMessageStatus @default(NEW)
-  createdAt DateTime             @default(now())
-  updatedAt DateTime             @updatedAt
+  id         String               @id @default(cuid())
+  name       String               @map("fullName") @db.VarChar(100)
+  email      String               @db.VarChar(254)
+  subject    String?
+  inquiryType ContactInquiryType   @default(GENERAL_INQUIRY)
+  message    String               @db.VarChar(5000)
+  status     ContactMessageStatus @default(NEW)
+  createdAt  DateTime             @default(now())
+  updatedAt  DateTime             @updatedAt
+  readAt     DateTime?
+  repliedAt  DateTime?
+  archivedAt DateTime?
 
   @@index([status, createdAt])
   @@index([createdAt])
+  @@index([email, createdAt])
   @@map("contact_messages")
 }
 

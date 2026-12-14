@@ -17,6 +17,185 @@ import { MAX_ADMIN_PASSWORD_LENGTH, MIN_ADMIN_PASSWORD_LENGTH, SubmissionGate, s
 import { ABOUT_CONTENT_KEY, aboutContentSchema, aboutMutationSchema, defaultAboutContent } from "../src/lib/about/schema";
 import { getPublicAboutContent, saveAboutContent } from "../src/server/about-content";
 import { buildEmailUrl, buildTelephoneUrl, buildWhatsAppUrl, getPublicTelegramUrl, publicContactConfig } from "../src/data/public-contact";
+import { contactSubmissionSchema } from "../src/lib/contact/schema";
+import { handleContactPost } from "../src/server/contact-api";
+import { CONTACT_SUBMISSION_LIMIT, CONTACT_SUBMISSION_WINDOW_MS, submitContactMessage } from "../src/server/contact-submission";
+import type { PrismaClient } from "../src/generated/prisma/client";
+
+const validContactSubmission = {
+  name: "Kazi Mayzid",
+  email: " Visitor@Example.com ",
+  inquiryType: "JOB_OPPORTUNITY",
+  message: "I would like to discuss a role on my product team.",
+  website: "",
+};
+
+function makeContactRequest(
+  body: unknown,
+  headers: Record<string, string> = {},
+  method = "POST",
+) {
+  return new Request("https://portfolio.example/api/contact", {
+    method,
+    headers: {
+      origin: "https://portfolio.example",
+      host: "portfolio.example",
+      "sec-fetch-site": "same-origin",
+      "content-type": "application/json",
+      ...headers,
+    },
+    body: method === "GET" ? undefined : typeof body === "string" ? body : JSON.stringify(body),
+  });
+}
+
+test("contact submission schema normalizes valid fields and rejects invalid field values", () => {
+  const parsed = contactSubmissionSchema.safeParse(validContactSubmission);
+  assert.equal(parsed.success, true);
+  if (parsed.success) {
+    assert.equal(parsed.data.name, "Kazi Mayzid");
+    assert.equal(parsed.data.email, "visitor@example.com");
+    assert.equal(parsed.data.inquiryType, "JOB_OPPORTUNITY");
+  }
+
+  for (const input of [
+    { ...validContactSubmission, name: " " },
+    { ...validContactSubmission, name: "A" },
+    { ...validContactSubmission, email: "not-an-email" },
+    { ...validContactSubmission, email: "  " },
+    { ...validContactSubmission, message: " " },
+    { ...validContactSubmission, message: "too short" },
+    { ...validContactSubmission, message: "x".repeat(5001) },
+    { ...validContactSubmission, inquiryType: "UNSUPPORTED" },
+    { ...validContactSubmission, status: "READ" },
+    { ...validContactSubmission, website: "https://spam.example" },
+  ]) {
+    assert.equal(contactSubmissionSchema.safeParse(input).success, false);
+  }
+});
+
+test("contact API accepts only same-origin JSON POST requests and enforces request size", async () => {
+  const submit = async () => ({ status: "created" as const });
+  const nonPost = await handleContactPost(makeContactRequest({}, {}, "GET"), { isSameOrigin: () => true, submit });
+  assert.equal(nonPost.status, 405);
+
+  const wrongOrigin = await handleContactPost(makeContactRequest(validContactSubmission), { isSameOrigin: () => false, submit });
+  assert.equal(wrongOrigin.status, 403);
+
+  const wrongContentType = await handleContactPost(
+    makeContactRequest(validContactSubmission, { "content-type": "text/plain" }),
+    { isSameOrigin: () => true, submit },
+  );
+  assert.equal(wrongContentType.status, 415);
+
+  const oversized = await handleContactPost(
+    makeContactRequest("{}", { "content-length": "24577" }),
+    { isSameOrigin: () => true, submit },
+  );
+  assert.equal(oversized.status, 413);
+
+  const invalidJson = await handleContactPost(
+    makeContactRequest("not json"),
+    { isSameOrigin: () => true, submit },
+  );
+  assert.equal(invalidJson.status, 400);
+});
+
+test("contact API handles honeypot and validation failures without saving", async () => {
+  let submitCalls = 0;
+  const dependencies = {
+    isSameOrigin: () => true,
+    submit: async () => { submitCalls += 1; return { status: "created" as const }; },
+  };
+
+  const honey = await handleContactPost(makeContactRequest({ ...validContactSubmission, website: "filled by a bot" }), dependencies);
+  assert.equal(honey.status, 400);
+  assert.equal(submitCalls, 0);
+
+  const invalid = await handleContactPost(makeContactRequest({ ...validContactSubmission, email: "bad" }), dependencies);
+  assert.equal(invalid.status, 400);
+  assert.deepEqual((await invalid.json()).fieldErrors, { email: "Enter a valid email address." });
+  assert.equal(submitCalls, 0);
+});
+
+test("contact API reports persistence and rate-limit results without false success or internal errors", async () => {
+  const limited = await handleContactPost(makeContactRequest(validContactSubmission), {
+    isSameOrigin: () => true,
+    submit: async () => ({ status: "rate-limited" }),
+  });
+  assert.equal(limited.status, 429);
+
+  const unavailable = await handleContactPost(makeContactRequest(validContactSubmission), {
+    isSameOrigin: () => true,
+    submit: async () => { throw new Error("private database details"); },
+  });
+  assert.equal(unavailable.status, 503);
+  assert.doesNotMatch(await unavailable.text(), /private database details/);
+
+  const persisted = await handleContactPost(makeContactRequest(validContactSubmission), {
+    isSameOrigin: () => true,
+    submit: async (input) => {
+      assert.equal(input.email, "visitor@example.com");
+      return { status: "created" };
+    },
+  });
+  assert.equal(persisted.status, 201);
+  assert.equal((await persisted.json()).success, true);
+});
+
+test("contact persistence applies an atomic shared per-email submission limit and relies on database defaults", async () => {
+  const parsed = contactSubmissionSchema.parse(validContactSubmission);
+  const fixedNow = new Date("2026-12-14T00:00:00.000Z");
+  let recentCount = 0;
+  let createdData: unknown;
+  let querySql = "";
+  let countWhere: unknown;
+  const transaction = {
+    $queryRaw: async (query: { sql: string }) => { querySql = query.sql; return []; },
+    contactMessage: {
+      count: async (args: { where: unknown }) => { countWhere = args.where; return recentCount; },
+      create: async (args: { data: unknown }) => { createdData = args.data; return {}; },
+    },
+  };
+  const client = {
+    $transaction: async <T>(callback: (tx: typeof transaction) => Promise<T>) => callback(transaction),
+  } as unknown as Pick<PrismaClient, "$transaction">;
+
+  const result = await submitContactMessage(parsed, client, fixedNow);
+  assert.deepEqual(result, { status: "created" });
+  assert.match(querySql, /pg_advisory_xact_lock/);
+  assert.deepEqual(countWhere, {
+    email: "visitor@example.com",
+    createdAt: { gte: new Date(fixedNow.getTime() - CONTACT_SUBMISSION_WINDOW_MS) },
+  });
+  assert.deepEqual(createdData, {
+    name: "Kazi Mayzid",
+    email: "visitor@example.com",
+    inquiryType: "JOB_OPPORTUNITY",
+    message: "I would like to discuss a role on my product team.",
+  });
+  assert.equal("status" in (createdData as Record<string, unknown>), false);
+  const schema = await readFile(new URL("../prisma/schema.prisma", import.meta.url), "utf8");
+  assert.match(schema, /status\s+ContactMessageStatus\s+@default\(NEW\)/);
+  assert.match(schema, /inquiryType\s+ContactInquiryType\s+@default\(GENERAL_INQUIRY\)/);
+
+  recentCount = CONTACT_SUBMISSION_LIMIT;
+  createdData = undefined;
+  assert.deepEqual(await submitContactMessage(parsed, client, fixedNow), { status: "rate-limited" });
+  assert.equal(createdData, undefined);
+});
+
+test("contact form exposes accessible feedback, blocks duplicates, and resets only after confirmed success", async () => {
+  const source = await readFile(new URL("../src/components/contactMe/ContactMe.jsx", import.meta.url), "utf8");
+  assert.match(source, /submittingRef\.current \|\| !formRef\.current/);
+  assert.match(source, /disabled=\{submissionState === "submitting" \|\| !isFormValid\}/);
+  assert.match(source, /aria-invalid/);
+  assert.match(source, /contact-error-\$\{name\}/);
+  assert.match(source, /role=\{submissionState === "error" \? "alert" : "status"\}/);
+  const confirmedSuccess = source.indexOf("if (!response.ok || responseBody?.success !== true)");
+  const resetForm = source.indexOf("form.reset()");
+  assert.ok(confirmedSuccess >= 0 && resetForm > confirmedSuccess);
+  assert.match(source, /Please try again/);
+});
 
 test("public WhatsApp links require a configured international number and safely encode the message", () => {
   assert.equal(buildWhatsAppUrl(publicContactConfig.whatsappNumber, publicContactConfig.whatsappPrefilledMessage), null);
