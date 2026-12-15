@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import ConfirmationDialog from "@/components/admin/ui/ConfirmationDialog";
 import DropdownMenu, { type DropdownMenuItem } from "@/components/admin/ui/DropdownMenu";
+import AsyncActionContent from "@/components/ui/AsyncActionContent";
 
 type Props = {
   id: string;
@@ -20,9 +21,11 @@ export default function ProjectRowActions({ id, title, status, updatedAt, canReo
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
+  const pendingRef = useRef(false);
 
   async function request(url: string, method: string, body: unknown, successMessage: string) {
-    if (pending) return;
+    if (pendingRef.current) return;
+    pendingRef.current = true;
     setPending(true);
     setMessage("");
     try {
@@ -38,6 +41,7 @@ export default function ProjectRowActions({ id, title, status, updatedAt, canReo
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Project action failed.");
     } finally {
+      pendingRef.current = false;
       setPending(false);
     }
   }
@@ -66,7 +70,7 @@ export default function ProjectRowActions({ id, title, status, updatedAt, canReo
 
   return <div className="flex min-w-28 flex-wrap items-center gap-2">
     <DropdownMenu label="ACTIONS" items={items} disabled={pending} />
-    {pending && <span role="status" aria-live="polite" className="text-xs text-cyan-100">SAVING…</span>}
+    {pending && <span role="status" aria-live="polite" className="inline-flex items-center text-xs text-cyan-100" aria-busy="true"><AsyncActionContent pending pendingLabel="SAVING…">SAVING…</AsyncActionContent></span>}
     {message && <p className="w-full text-xs text-cyan-100" role="status" aria-live="polite">{message}</p>}
     <ConfirmationDialog
       open={confirming}

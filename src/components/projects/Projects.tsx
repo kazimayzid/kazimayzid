@@ -5,11 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowDown, ArrowUpRight, Github, RotateCw } from "lucide-react";
-import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { useRef, useState, useTransition, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import Container from "@/components/container/Container";
 import type { Project, PublishedProjectsResult } from "@/lib/projects/types";
 import styles from "@/components/projects/Projects.module.css";
 import NetworkBackground from "@/components/projects/NetworkBackground";
+import AsyncActionContent from "@/components/ui/AsyncActionContent";
 
 type Props = { result: PublishedProjectsResult; page?: "home" | "listing"; initialCategory?: string };
 
@@ -95,6 +96,7 @@ function TechMarquee({ projects, reduceMotion }: { projects: Project[]; reduceMo
 
 export default function Projects({ result, page = "home", initialCategory = "All" }: Props) {
   const router = useRouter();
+  const [isRefreshing, startRefresh] = useTransition();
   const reduceMotionPreference = useReducedMotion();
   const reduceMotion = reduceMotionPreference ?? false;
   const isListingPage = page === "listing";
@@ -105,7 +107,7 @@ export default function Projects({ result, page = "home", initialCategory = "All
   if (result.status === "error") {
     return <section id="projects" className={`portfolio-section projects-section ${styles.section} ${isListingPage ? styles.listingSection : ""}`}>
       {network}
-      <div className={styles.contentLayer}><Container><header className="section-heading"><span className="section-kicker">{isListingPage ? "Complete collection" : "Selected work"}</span>{isListingPage ? <h1 className="section-title">All Projects</h1> : <h2 className="section-title">Projects</h2>}<p className="section-subtitle">{isListingPage ? "Explore published projects, products, and experiments." : "A selection of digital products, experiments, and ideas brought to life."}</p></header><div className={styles.stateBox} role="alert"><h3>Projects couldn’t load</h3><p>Please try again in a moment.</p><button type="button" className={styles.retryButton} onClick={() => router.refresh()}><RotateCw size={15} aria-hidden="true" />Retry</button></div></Container></div>
+      <div className={styles.contentLayer}><Container><header className="section-heading"><span className="section-kicker">{isListingPage ? "Complete collection" : "Selected work"}</span>{isListingPage ? <h1 className="section-title">All Projects</h1> : <h2 className="section-title">Projects</h2>}<p className="section-subtitle">{isListingPage ? "Explore published projects, products, and experiments." : "A selection of digital products, experiments, and ideas brought to life."}</p></header><div className={styles.stateBox} role="alert"><h3>Projects couldn’t load</h3><p>Please try again in a moment.</p><button type="button" disabled={isRefreshing} aria-busy={isRefreshing || undefined} className={styles.retryButton} onClick={() => startRefresh(() => router.refresh())}><AsyncActionContent pending={isRefreshing} pendingLabel="Retrying…"><RotateCw size={15} aria-hidden="true" />Retry</AsyncActionContent></button></div></Container></div>
     </section>;
   }
 

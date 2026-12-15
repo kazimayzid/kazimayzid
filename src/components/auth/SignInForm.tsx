@@ -15,6 +15,7 @@ type Status = { message: string; tone: "info" | "error" | "success" };
 export default function SignInForm() {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
+  const pendingRef = useRef(false);
   const setPhase = useAdminAuthPhase();
   const [status, setStatus] = useState<Status>({ message: "", tone: "info" });
   const [progress, setProgress] = useState(0);
@@ -30,7 +31,7 @@ export default function SignInForm() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (pendingRef.current) return;
     const formData = new FormData(event.currentTarget);
     const email = String(formData.get("email") ?? "").trim().toLowerCase();
     const password = String(formData.get("password") ?? "");
@@ -51,6 +52,7 @@ export default function SignInForm() {
       return;
     }
 
+    pendingRef.current = true;
     setPending(true);
     setPhase("scanning");
     setStatus({ message: "Validating credentials with Neon Auth…", tone: "info" });
@@ -82,6 +84,7 @@ export default function SignInForm() {
       setProgress(0);
       setStatus({ message: "Sign-in could not be completed. Check your details and try again.", tone: "error" });
     } finally {
+      pendingRef.current = false;
       setPending(false);
     }
   }

@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import ProjectMediaManager, { type ProjectMediaSelection } from "@/components/admin/projects/ProjectMediaManager";
 import AdminSelect from "@/components/admin/ui/AdminSelect";
+import AsyncActionContent from "@/components/ui/AsyncActionContent";
 import { slugifyProjectTitle } from "@/lib/projects/schema";
 
 type InitialProject = {
@@ -47,6 +48,7 @@ export default function ProjectForm({ project }: Props) {
   const [pending, setPending] = useState(false);
   const [success, setSuccess] = useState(false);
   const [message, setMessage] = useState("");
+  const pendingRef = useRef(false);
 
   function changeTitle(value: string) {
     setTitle(value);
@@ -55,7 +57,8 @@ export default function ProjectForm({ project }: Props) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || uploading || success) return;
+    if (pendingRef.current || uploading || success) return;
+    pendingRef.current = true;
     setPending(true);
     setMessage("");
     const body = {
@@ -92,6 +95,7 @@ export default function ProjectForm({ project }: Props) {
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Project could not be saved.");
     } finally {
+      pendingRef.current = false;
       setPending(false);
     }
   }
@@ -168,7 +172,7 @@ export default function ProjectForm({ project }: Props) {
     {message && <p className={`text-sm ${success ? "text-emerald-200" : "text-rose-200"}`} role={success ? "status" : "alert"} aria-live={success ? "polite" : "assertive"}>{message}</p>}
     <div className="flex flex-wrap justify-end gap-3 border-t hud-border-subtle pt-5">
       <Link href="/admin/projects" className="hud-button hud-button-secondary">CANCEL</Link>
-      <button type="submit" disabled={pending || uploading || success} className="hud-button">{pending ? "SAVING…" : uploading ? "WAIT FOR IMAGE UPLOAD…" : success ? "SAVED" : project ? "SAVE PROJECT" : status === "PUBLISHED" ? "CREATE & PUBLISH" : "CREATE DRAFT"}</button>
+      <button type="submit" disabled={pending || uploading || success} aria-busy={pending || undefined} className="hud-button"><AsyncActionContent pending={pending} pendingLabel="SAVING…">{uploading ? "WAIT FOR IMAGE UPLOAD…" : success ? "SAVED" : project ? "SAVE PROJECT" : status === "PUBLISHED" ? "CREATE & PUBLISH" : "CREATE DRAFT"}</AsyncActionContent></button>
     </div>
   </form>;
 }

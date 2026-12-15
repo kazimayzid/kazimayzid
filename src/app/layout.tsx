@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { Inter, Outfit } from "next/font/google";
+import Script from "next/script";
 import "aos/dist/aos.css";
 import "../index.css";
 import AOSInitializer from "../components/aos/AOSInitializer";
-import ThemeScript from "../components/theme/ThemeScript";
 
 const outfit = Outfit({
   subsets: ["latin"],
@@ -39,7 +39,7 @@ export default function RootLayout({
   return (
     <html lang="en" data-theme="dark" suppressHydrationWarning>
       <body className={`${outfit.variable} ${inter.variable}`}>
-        <ThemeScript />
+        <Script id="portfolio-theme-init" src="/theme-init.js" strategy="beforeInteractive" />
         <AOSInitializer />
         {children}
       </body>

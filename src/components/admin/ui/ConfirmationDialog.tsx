@@ -1,8 +1,9 @@
 "use client";
 
 import { Dialog } from "@base-ui/react/dialog";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AdminDialog } from "@/components/admin/ui/AdminDialog";
+import AsyncActionContent from "@/components/ui/AsyncActionContent";
 
 type Props = {
   open: boolean;
@@ -26,6 +27,7 @@ export default function ConfirmationDialog({
   const [pending, setPending] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState("");
+  const pendingRef = useRef(false);
 
   useEffect(() => {
     if (open) {
@@ -36,7 +38,8 @@ export default function ConfirmationDialog({
   }, [open]);
 
   async function confirm() {
-    if (pending || success) return;
+    if (pendingRef.current || success) return;
+    pendingRef.current = true;
     setPending(true);
     setError("");
     try {
@@ -45,6 +48,7 @@ export default function ConfirmationDialog({
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The action could not be completed.");
     } finally {
+      pendingRef.current = false;
       setPending(false);
     }
   }
@@ -65,8 +69,8 @@ export default function ConfirmationDialog({
       {!success && <Dialog.Close disabled={pending} className="hud-button hud-button-secondary">CANCEL</Dialog.Close>}
       {success
         ? <Dialog.Close className="hud-button">DONE</Dialog.Close>
-        : <button type="button" disabled={pending} className="hud-button hud-button-danger" onClick={() => void confirm()}>
-          {pending ? "WORKING…" : confirmLabel}
+        : <button type="button" disabled={pending} aria-busy={pending || undefined} className="hud-button hud-button-danger" onClick={() => void confirm()}>
+          <AsyncActionContent pending={pending} pendingLabel="WORKING…">{confirmLabel}</AsyncActionContent>
         </button>}
     </div>
   </AdminDialog>;

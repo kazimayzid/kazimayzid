@@ -16,8 +16,12 @@ type Step = "request" | "password" | "verify" | "done";
 export default function SetInitialPassword({ token, authError, verifyStep }: { token?: string; authError?: string; verifyStep: boolean }) {
   const router = useRouter();
   const resetGate = useRef(new SubmissionGate());
+  const setupLinkGate = useRef(new SubmissionGate());
+  const verificationGate = useRef(new SubmissionGate());
+  const verificationSubmitGate = useRef(new SubmissionGate());
   const [step, setStep] = useState<Step>(verifyStep ? "verify" : token ? "password" : "request");
   const [pending, setPending] = useState(false);
+  const [pendingAction, setPendingAction] = useState<"setup-link" | "password" | "send-code" | "verify" | null>(null);
   const [message, setMessage] = useState("");
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -32,7 +36,9 @@ export default function SetInitialPassword({ token, authError, verifyStep }: { t
   }, [authError, setPhase]);
 
   async function sendSetupLink() {
+    if (!setupLinkGate.current.begin()) return;
     setPending(true);
+    setPendingAction("setup-link");
     setMessage("");
     setPhase("scanning");
     try {
@@ -45,6 +51,8 @@ export default function SetInitialPassword({ token, authError, verifyStep }: { t
       setMessage(error instanceof Error ? error.message : "The setup email could not be sent. Try again later.");
       setPhase("denied");
     } finally {
+      setupLinkGate.current.end();
+      setPendingAction(null);
       setPending(false);
     }
   }
@@ -67,6 +75,7 @@ export default function SetInitialPassword({ token, authError, verifyStep }: { t
       return;
     }
     setPending(true);
+    setPendingAction("password");
     setPhase("scanning");
     try {
       const result = await authClient.resetPassword({ newPassword: password, token });
@@ -85,6 +94,7 @@ export default function SetInitialPassword({ token, authError, verifyStep }: { t
       setPhase("denied");
     } finally {
       resetGate.current.end();
+      setPendingAction(null);
       setPending(false);
     }
   }
@@ -97,9 +107,11 @@ export default function SetInitialPassword({ token, authError, verifyStep }: { t
   }
 
   async function sendVerificationCode() {
+    if (!verificationGate.current.begin()) return;
     setMessage("");
     setPhase("scanning");
     setPending(true);
+    setPendingAction("send-code");
     try {
       const response = await fetch("/api/admin/auth/verify-email", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "send" }), cache: "no-store" });
       const result = await response.json().catch(() => ({}));
@@ -111,20 +123,25 @@ export default function SetInitialPassword({ token, authError, verifyStep }: { t
       setMessage(error instanceof Error ? error.message : "A verification code could not be sent. Try again later.");
       setPhase("denied");
     } finally {
+      verificationGate.current.end();
+      setPendingAction(null);
       setPending(false);
     }
   }
 
   async function verifyEmail(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!verificationSubmitGate.current.begin()) return;
     const form = new FormData(event.currentTarget);
     const otp = String(form.get("otp") ?? "").trim();
     if (!/^\d{6}$/.test(otp)) {
       setMessage("Enter the 6-digit code from your email.");
       setPhase("denied");
+      verificationSubmitGate.current.end();
       return;
     }
     setPending(true);
+    setPendingAction("verify");
     setMessage("");
     setPhase("scanning");
     try {
@@ -136,6 +153,8 @@ export default function SetInitialPassword({ token, authError, verifyStep }: { t
       setMessage(error instanceof Error ? error.message : "The verification code is invalid or expired.");
       setPhase("denied");
     } finally {
+      verificationSubmitGate.current.end();
+      setPendingAction(null);
       setPending(false);
     }
   }
@@ -148,18 +167,18 @@ export default function SetInitialPassword({ token, authError, verifyStep }: { t
     <AuthPanelHeading title={heading} description={description} />
     {step === "request" && <div className="hud-auth-actions">
       {authError && <AuthStatus message="This setup link is invalid or expired. Request a new one." tone="error" />}
-      <AuthButton type="button" pending={pending} pendingLabel="SENDING LINK…" onClick={() => void sendSetupLink()}>EMAIL MY SETUP LINK</AuthButton>
+      <AuthButton type="button" pending={pendingAction === "setup-link"} pendingLabel="SENDING LINK…" disabled={pending && pendingAction !== "setup-link"} onClick={() => void sendSetupLink()}>EMAIL MY SETUP LINK</AuthButton>
     </div>}
     {step === "password" && <form noValidate onSubmit={setInitialPassword} className="hud-auth-inner-form" aria-busy={pending}>
       <PasswordField id="new-password" name="password" label="NEW PASSWORD" autoComplete="new-password" minLength={8} maxLength={128} required value={password} onChange={(event) => setPassword(event.target.value)} />
       <PasswordField id="confirm-password" name="confirmPassword" label="CONFIRM PASSWORD" autoComplete="new-password" minLength={8} maxLength={128} required value={confirmation} onChange={(event) => setConfirmation(event.target.value)} invalid={Boolean(confirmation && confirmation !== password)} />
       <p className="hud-auth-hint">Use 8–128 characters. A unique passphrase is recommended.</p>
-      <AuthButton pending={pending} pendingLabel="SAVING PASSWORD…">SET PASSWORD</AuthButton>
+      <AuthButton pending={pendingAction === "password"} pendingLabel="SAVING PASSWORD…" disabled={pending && pendingAction !== "password"}>SET PASSWORD</AuthButton>
     </form>}
     {step === "verify" && <form onSubmit={verifyEmail} className="hud-auth-inner-form" aria-busy={pending}>
       <AuthInput id="verification-code" name="otp" label="EMAIL VERIFICATION CODE" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required placeholder="000000" />
-      <AuthButton pending={pending} pendingLabel="VERIFYING…">VERIFY EMAIL</AuthButton>
-      <AuthButton type="button" disabled={pending} className="hud-login-submit-secondary" onClick={() => void sendVerificationCode()}>SEND A NEW CODE</AuthButton>
+      <AuthButton pending={pendingAction === "verify"} pendingLabel="VERIFYING…" disabled={pending && pendingAction !== "verify"}>VERIFY EMAIL</AuthButton>
+      <AuthButton type="button" pending={pendingAction === "send-code"} pendingLabel="SENDING CODE…" disabled={pending && pendingAction !== "send-code"} className="hud-login-submit-secondary" onClick={() => void sendVerificationCode()}>SEND A NEW CODE</AuthButton>
     </form>}
     {step === "done" && <div className="hud-auth-actions"><p className="hud-auth-success">Password updated and email verified. Opening Admin Login…</p><Link href="/admin/login" className="hud-login-submit hud-auth-link">CONTINUE TO SIGN IN</Link></div>}
     <AuthStatus message={message} tone={errorTone ? "error" : step === "done" ? "success" : "info"} pending={pending && step !== "request"} progress={pending ? 55 : 0} />

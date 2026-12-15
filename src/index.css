@@ -244,7 +244,7 @@ html[data-theme="light"] .portfolio-site {
 .contact-field input:focus,.contact-field textarea:focus,.contact-field select:focus { border-color: color-mix(in srgb, var(--accent) 72%, var(--glass-border)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); }
 .contact-field [aria-invalid="true"] { border-color: var(--warning); }
 .contact-field-error { color: var(--warning); font-size: 12px; line-height: 1.5; }
-.contact-submit { justify-self: start; min-height: 44px; padding: 11px 20px; }
+.contact-submit { justify-self: start; min-width: 8rem; min-height: 44px; padding: 11px 20px; }
 .contact-form-status { margin: 0; color: var(--mute); font-size: 12px; line-height: 1.65; }
 .contact-form-status-success { color: var(--success); }
 .contact-form-status-error { color: var(--warning); }

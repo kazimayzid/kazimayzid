@@ -6,6 +6,7 @@ import { ArrowUpRight, Send } from "lucide-react";
 import whatsApp from "../../assets/whatsapp.png";
 import { contactInquiryTypes, contactSubmissionSchema } from "../../lib/contact/schema";
 import { buildEmailUrl, buildTelephoneUrl, buildWhatsAppUrl, getPublicTelegramUrl, publicContactConfig } from "../../data/public-contact";
+import AsyncActionContent from "../ui/AsyncActionContent";
 
 const inquiryLabels = {
   JOB_OPPORTUNITY: "Job Opportunity",
@@ -14,6 +15,7 @@ const inquiryLabels = {
   GENERAL_INQUIRY: "General Inquiry",
   OTHER: "Other",
 };
+const validationErrorMessage = "Please correct the highlighted fields and try again.";
 
 function getValidationErrors(result) {
   if (result.success) return {};
@@ -27,9 +29,9 @@ function getValidationErrors(result) {
 
 export default function ContactMe({ socialLinks = [] }) {
   const formRef = useRef(null);
+  const honeypotRef = useRef(null);
   const submittingRef = useRef(false);
   const [fieldErrors, setFieldErrors] = useState({});
-  const [isFormValid, setIsFormValid] = useState(false);
   const [submissionState, setSubmissionState] = useState("idle");
   const [statusMessage, setStatusMessage] = useState("");
   const whatsappUrl = buildWhatsAppUrl(publicContactConfig.whatsappNumber, publicContactConfig.whatsappPrefilledMessage);
@@ -40,16 +42,22 @@ export default function ContactMe({ socialLinks = [] }) {
   const validateField = (event) => {
     const form = event.currentTarget.form;
     if (!form) return;
-    const result = contactSubmissionSchema.safeParse(Object.fromEntries(new FormData(form).entries()));
+    const values = Object.fromEntries(new FormData(form).entries());
+    values.website = honeypotRef.current?.value ?? "";
+    const result = contactSubmissionSchema.safeParse(values);
     const errors = getValidationErrors(result);
-    setIsFormValid(result.success);
     const fieldName = event.currentTarget.name;
     setFieldErrors((previous) => {
+      if (result.success) return {};
       const next = { ...previous };
       if (errors[fieldName]) next[fieldName] = errors[fieldName];
       else delete next[fieldName];
       return next;
     });
+    if (result.success && statusMessage === validationErrorMessage) {
+      setSubmissionState("idle");
+      setStatusMessage("");
+    }
   };
 
   async function handleSubmit(event) {
@@ -57,12 +65,13 @@ export default function ContactMe({ socialLinks = [] }) {
     if (submittingRef.current || !formRef.current) return;
 
     const form = formRef.current;
-    const result = contactSubmissionSchema.safeParse(Object.fromEntries(new FormData(form).entries()));
+    const values = Object.fromEntries(new FormData(form).entries());
+    values.website = honeypotRef.current?.value ?? "";
+    const result = contactSubmissionSchema.safeParse(values);
     if (!result.success) {
-      setIsFormValid(false);
       setFieldErrors(getValidationErrors(result));
       setSubmissionState("error");
-      setStatusMessage("Please correct the highlighted fields and try again.");
+      setStatusMessage(validationErrorMessage);
       return;
     }
 
@@ -79,17 +88,15 @@ export default function ContactMe({ socialLinks = [] }) {
       const responseBody = await response.json().catch(() => null);
 
       if (response.status === 400 && responseBody?.fieldErrors && typeof responseBody.fieldErrors === "object") {
-        setIsFormValid(false);
         setFieldErrors(responseBody.fieldErrors);
       }
-      if (!response.ok || responseBody?.success !== true) {
+      if (response.status !== 201 || responseBody?.success !== true) {
         setSubmissionState("error");
         setStatusMessage(responseBody?.error || "We couldn't send your message right now. Please try again later.");
         return;
       }
 
       form.reset();
-      setIsFormValid(false);
       setFieldErrors({});
       setSubmissionState("success");
       setStatusMessage(responseBody.message || "Thanks for reaching out. Your message has been received.");
@@ -154,8 +161,7 @@ export default function ContactMe({ socialLinks = [] }) {
             <h3 id="contact-form-title" className="contact-options-title">Send a message</h3>
             <form ref={formRef} className="contact-fields" onSubmit={handleSubmit} noValidate>
               <div className="contact-honeypot" aria-hidden="true">
-                <label htmlFor="contact-website">Leave this field empty</label>
-                <input id="contact-website" name="website" type="text" tabIndex={-1} autoComplete="off" />
+                <input ref={honeypotRef} id="contact-check" type="text" tabIndex={-1} autoComplete="new-password" />
               </div>
               <div className="contact-field">
                 <label htmlFor="contact-name">Full name</label>
@@ -180,8 +186,8 @@ export default function ContactMe({ socialLinks = [] }) {
                 <textarea {...fieldProps("message")} id="contact-message" name="message" rows="4" className="glass-control" placeholder="Tell me a little about what you have in mind." minLength={20} maxLength={5000} required />
                 {fieldErrors.message && <span id="contact-error-message" className="contact-field-error" role="alert">{fieldErrors.message}</span>}
               </div>
-              <button type="submit" className="glass-button glass-button-primary contact-submit" disabled={submissionState === "submitting" || !isFormValid}>
-                {submissionState === "submitting" ? "Sending…" : "Send message"}
+              <button type="submit" className="glass-button glass-button-primary contact-submit" disabled={submissionState === "submitting"} aria-busy={submissionState === "submitting" || undefined}>
+                <AsyncActionContent pending={submissionState === "submitting"} pendingLabel="Sending…">Send message</AsyncActionContent>
               </button>
             </form>
             <p id="contact-form-status" className={`contact-form-status contact-form-status-${submissionState}`} role={submissionState === "error" ? "alert" : "status"} aria-live={submissionState === "error" ? "assertive" : "polite"}>

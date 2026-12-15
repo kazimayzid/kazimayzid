@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import AsyncActionContent from "@/components/ui/AsyncActionContent";
 
 type Asset = { key: string; size: number; lastModified: string | null };
 
@@ -9,6 +10,9 @@ export default function AssetManager({ email }: { email: string }) {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
+  const [removingKeys, setRemovingKeys] = useState<Set<string>>(new Set());
+  const uploadPendingRef = useRef(false);
+  const removingKeysRef = useRef(new Set<string>());
 
   const refresh = useCallback(async () => {
     const response = await fetch("/api/admin/assets", { cache: "no-store" });
@@ -28,6 +32,8 @@ export default function AssetManager({ email }: { email: string }) {
 
   async function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (uploadPendingRef.current) return;
+    uploadPendingRef.current = true;
     setPending(true);
     setMessage("");
     const formElement = event.currentTarget;
@@ -44,24 +50,38 @@ export default function AssetManager({ email }: { email: string }) {
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Upload failed.");
     } finally {
+      uploadPendingRef.current = false;
       setPending(false);
     }
   }
 
   async function remove(key: string) {
+    if (removingKeysRef.current.has(key)) return;
+    removingKeysRef.current.add(key);
+    setRemovingKeys((current) => new Set(current).add(key));
     setMessage("");
-    const response = await fetch("/api/admin/assets", {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ key }),
-    });
-    if (!response.ok) {
-      const result = await response.json().catch(() => ({}));
-      setMessage(result.error ?? "Delete failed.");
-      return;
+    try {
+      const response = await fetch("/api/admin/assets", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key }),
+      });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.error ?? "Delete failed.");
+      }
+      setMessage("Upload deleted.");
+      await refresh();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Delete failed.");
+    } finally {
+      removingKeysRef.current.delete(key);
+      setRemovingKeys((current) => {
+        const next = new Set(current);
+        next.delete(key);
+        return next;
+      });
     }
-    setMessage("Upload deleted.");
-    await refresh();
   }
 
   return (
@@ -80,8 +100,8 @@ export default function AssetManager({ email }: { email: string }) {
           <span>Upload an image or PDF (max 10 MB)</span>
           <input name="file" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" required className="hud-file-control block w-full text-sm" />
         </label>
-        <button disabled={pending} className="hud-button">
-          {pending ? "UPLOADING…" : "UPLOAD PRIVATELY"}
+        <button disabled={pending} aria-busy={pending || undefined} className="hud-button">
+          <AsyncActionContent pending={pending} pendingLabel="UPLOADING…">UPLOAD PRIVATELY</AsyncActionContent>
         </button>
       </form>
 
@@ -93,7 +113,7 @@ export default function AssetManager({ email }: { email: string }) {
             <span className="min-w-0 flex-1 break-all">{asset.key.split("/").at(-1)} <span className="hud-muted">({Math.ceil(asset.size / 1024)} KB)</span></span>
             <div className="flex gap-3">
               <a href={`/api/admin/assets?key=${encodeURIComponent(asset.key)}`} target="_blank" rel="noreferrer" className="text-cyan-200 underline">Open</a>
-              <button onClick={() => void remove(asset.key)} className="text-rose-300 underline">Delete</button>
+              <button type="button" disabled={removingKeys.has(asset.key)} aria-busy={removingKeys.has(asset.key) || undefined} onClick={() => void remove(asset.key)} className="text-rose-300 underline"><AsyncActionContent pending={removingKeys.has(asset.key)} pendingLabel="Deleting…">Delete</AsyncActionContent></button>
             </div>
           </li>
         ))}

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 import { fileURLToPath } from "node:url";
 import { parseServerEnv } from "../src/lib/env";
 import { getDb } from "../src/server/db";
@@ -19,7 +20,7 @@ import { getPublicAboutContent, saveAboutContent } from "../src/server/about-con
 import { buildEmailUrl, buildTelephoneUrl, buildWhatsAppUrl, getPublicTelegramUrl, publicContactConfig } from "../src/data/public-contact";
 import { contactSubmissionSchema } from "../src/lib/contact/schema";
 import { handleContactPost } from "../src/server/contact-api";
-import { CONTACT_SUBMISSION_LIMIT, CONTACT_SUBMISSION_WINDOW_MS, submitContactMessage } from "../src/server/contact-submission";
+import { CONTACT_SUBMISSION_LIMIT, CONTACT_SUBMISSION_WINDOW_MS, ContactPersistenceFailure, submitContactMessage } from "../src/server/contact-submission";
 import type { PrismaClient } from "../src/generated/prisma/client";
 
 const validContactSubmission = {
@@ -71,6 +72,10 @@ test("contact submission schema normalizes valid fields and rejects invalid fiel
   ]) {
     assert.equal(contactSubmissionSchema.safeParse(input).success, false);
   }
+
+  const filledHoneypot = contactSubmissionSchema.safeParse({ ...validContactSubmission, website: "https://autofilled.example" });
+  assert.equal(filledHoneypot.success, false);
+  if (!filledHoneypot.success) assert.deepEqual(filledHoneypot.error.issues[0]?.path, ["website"]);
 });
 
 test("contact API accepts only same-origin JSON POST requests and enforces request size", async () => {
@@ -142,18 +147,67 @@ test("contact API reports persistence and rate-limit results without false succe
   assert.equal((await persisted.json()).success, true);
 });
 
+test("contact persistence failure logs only safe development diagnostics and keeps the visitor response generic", async () => {
+  const originalNodeEnv = process.env.NODE_ENV;
+  const originalConsoleError = console.error;
+  const messages: string[] = [];
+  Reflect.set(process.env, "NODE_ENV", "development");
+  console.error = (...args: unknown[]) => { messages.push(args.map(String).join(" ")); };
+
+  try {
+    const driverCause = Object.assign(new Error("visitor@example.invalid and private message"), {
+      kind: "UnsupportedNativeDataType",
+    });
+    const prismaError = Object.assign(new Error("Prisma query failed"), {
+      name: "PrismaClientKnownRequestError",
+      code: "P2010",
+      meta: { driverAdapterError: { name: "DriverAdapterError", cause: driverCause } },
+    });
+    const response = await handleContactPost(makeContactRequest(validContactSubmission), {
+      isSameOrigin: () => true,
+      submit: async () => { throw new ContactPersistenceFailure("advisory_lock", prismaError); },
+    });
+
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).error, "We couldn't send your message right now. Please try again later.");
+    assert.equal(messages.length, 1);
+    const diagnostic = JSON.parse(messages[0] ?? "{}") as Record<string, unknown>;
+    assert.deepEqual(diagnostic, {
+      event: "contact_submission_failed",
+      stage: "advisory_lock",
+      errorName: "PrismaClientKnownRequestError",
+      prismaCode: "P2010",
+      driverErrorKind: "UnsupportedNativeDataType",
+      safeMessage: "The database adapter could not decode a result type returned by the query.",
+    });
+    assert.doesNotMatch(messages[0] ?? "", /visitor@example\.invalid|private message/);
+  } finally {
+    console.error = originalConsoleError;
+    if (originalNodeEnv === undefined) Reflect.deleteProperty(process.env, "NODE_ENV");
+    else Reflect.set(process.env, "NODE_ENV", originalNodeEnv);
+  }
+});
+
 test("contact persistence applies an atomic shared per-email submission limit and relies on database defaults", async () => {
   const parsed = contactSubmissionSchema.parse(validContactSubmission);
   const fixedNow = new Date("2026-12-14T00:00:00.000Z");
   let recentCount = 0;
   let createdData: unknown;
+  let createCalls = 0;
   let querySql = "";
+  let queryValues: unknown[] = [];
   let countWhere: unknown;
+  const steps: string[] = [];
   const transaction = {
-    $queryRaw: async (query: { sql: string }) => { querySql = query.sql; return []; },
+    $queryRaw: async (query: { sql: string; values: unknown[] }) => {
+      steps.push("lock");
+      querySql = query.sql;
+      queryValues = query.values;
+      return [{ acquired: 1 }];
+    },
     contactMessage: {
-      count: async (args: { where: unknown }) => { countWhere = args.where; return recentCount; },
-      create: async (args: { data: unknown }) => { createdData = args.data; return {}; },
+      count: async (args: { where: unknown }) => { steps.push("count"); countWhere = args.where; return recentCount; },
+      create: async (args: { data: unknown }) => { steps.push("create"); createCalls += 1; createdData = args.data; return {}; },
     },
   };
   const client = {
@@ -162,7 +216,11 @@ test("contact persistence applies an atomic shared per-email submission limit an
 
   const result = await submitContactMessage(parsed, client, fixedNow);
   assert.deepEqual(result, { status: "created" });
-  assert.match(querySql, /pg_advisory_xact_lock/);
+  assert.match(querySql, /WITH lock_acquired AS MATERIALIZED/);
+  assert.match(querySql, /pg_advisory_xact_lock\(hashtextextended\(\?, 0\)\)/);
+  assert.match(querySql, /SELECT 1::integer AS acquired/);
+  assert.deepEqual(queryValues, [parsed.email]);
+  assert.deepEqual(steps, ["lock", "count", "create"]);
   assert.deepEqual(countWhere, {
     email: "visitor@example.com",
     createdAt: { gte: new Date(fixedNow.getTime() - CONTACT_SUBMISSION_WINDOW_MS) },
@@ -173,6 +231,7 @@ test("contact persistence applies an atomic shared per-email submission limit an
     inquiryType: "JOB_OPPORTUNITY",
     message: "I would like to discuss a role on my product team.",
   });
+  assert.equal(createCalls, 1);
   assert.equal("status" in (createdData as Record<string, unknown>), false);
   const schema = await readFile(new URL("../prisma/schema.prisma", import.meta.url), "utf8");
   assert.match(schema, /status\s+ContactMessageStatus\s+@default\(NEW\)/);
@@ -180,21 +239,166 @@ test("contact persistence applies an atomic shared per-email submission limit an
 
   recentCount = CONTACT_SUBMISSION_LIMIT;
   createdData = undefined;
+  createCalls = 0;
+  steps.length = 0;
   assert.deepEqual(await submitContactMessage(parsed, client, fixedNow), { status: "rate-limited" });
   assert.equal(createdData, undefined);
+  assert.equal(createCalls, 0);
+  assert.deepEqual(steps, ["lock", "count"]);
+});
+
+test("contact persistence reports safe failure stages without exposing the original error", async () => {
+  const parsed = contactSubmissionSchema.parse(validContactSubmission);
+  const sensitiveMessage = "private email visitor@example.com and message content";
+  const makeClient = (failureStage: "transaction" | "advisory_lock" | "count_query" | "create_query") => {
+    const transaction = {
+      $queryRaw: async () => {
+        if (failureStage === "advisory_lock") throw Object.assign(new Error(sensitiveMessage), { code: "42501" });
+        return [];
+      },
+      contactMessage: {
+        count: async () => {
+          if (failureStage === "count_query") throw Object.assign(new Error(sensitiveMessage), { code: "42P01" });
+          return 0;
+        },
+        create: async () => {
+          if (failureStage === "create_query") throw Object.assign(new Error(sensitiveMessage), { code: "23502" });
+          return {};
+        },
+      },
+    };
+    return {
+      $transaction: async <T>(callback: (tx: typeof transaction) => Promise<T>) => {
+        if (failureStage === "transaction") throw new Error(sensitiveMessage);
+        return callback(transaction);
+      },
+    } as unknown as Pick<PrismaClient, "$transaction">;
+  };
+
+  for (const stage of ["transaction", "advisory_lock", "count_query", "create_query"] as const) {
+    await assert.rejects(
+      submitContactMessage(parsed, makeClient(stage)),
+      (error: unknown) => error instanceof ContactPersistenceFailure
+        && error.stage === stage
+        && !error.message.includes("visitor@example.com")
+        && !error.message.includes("message content"),
+    );
+  }
 });
 
 test("contact form exposes accessible feedback, blocks duplicates, and resets only after confirmed success", async () => {
   const source = await readFile(new URL("../src/components/contactMe/ContactMe.jsx", import.meta.url), "utf8");
+  const styles = await readFile(new URL("../src/index.css", import.meta.url), "utf8");
   assert.match(source, /submittingRef\.current \|\| !formRef\.current/);
-  assert.match(source, /disabled=\{submissionState === "submitting" \|\| !isFormValid\}/);
+  assert.match(source, /useState\("idle"\)/);
+  assert.match(source, /disabled=\{submissionState === "submitting"\}/);
+  assert.doesNotMatch(source, /isFormValid/);
+  assert.match(source, /className="contact-fields" onSubmit=\{handleSubmit\} noValidate/);
   assert.match(source, /aria-invalid/);
   assert.match(source, /contact-error-\$\{name\}/);
   assert.match(source, /role=\{submissionState === "error" \? "alert" : "status"\}/);
-  const confirmedSuccess = source.indexOf("if (!response.ok || responseBody?.success !== true)");
+  const confirmedSuccess = source.indexOf("if (response.status !== 201 || responseBody?.success !== true)");
   const resetForm = source.indexOf("form.reset()");
   assert.ok(confirmedSuccess >= 0 && resetForm > confirmedSuccess);
   assert.match(source, /Please try again/);
+  assert.match(source, /fetch\("\/api\/contact"/);
+  assert.match(source, /JSON\.stringify\(result\.data\)/);
+  assert.match(source, /AsyncActionContent pending=\{submissionState === "submitting"\}/);
+  assert.match(source, /aria-busy=\{submissionState === "submitting"/);
+  assert.equal((source.match(/<AsyncActionContent/g) ?? []).length, 1);
+  assert.match(source, /event\.preventDefault\(\)/);
+  assert.match(source, /className="contact-fields" onSubmit=\{handleSubmit\} noValidate/);
+  assert.match(source, /honeypotRef\.current\?\.value \?\? ""/);
+  assert.match(source, /id="contact-check" type="text" tabIndex=\{-1\} autoComplete="new-password"/);
+  assert.doesNotMatch(source, /id="contact-check"[^>]*\bname=/);
+  assert.ok(source.indexOf("if (!result.success)") < source.indexOf('setSubmissionState("submitting")'));
+  assert.match(source, /finally\s*\{\s*submittingRef\.current = false;/);
+  assert.match(source, /setSubmissionState\("error"\)/);
+  assert.match(source, /setSubmissionState\("success"\)/);
+  assert.match(source, /if \(result\.success && statusMessage === validationErrorMessage\)/);
+  assert.match(styles, /\.contact-submit\s*\{[^}]*min-width:\s*8rem[\s\S]*?\}/);
+});
+
+test("contact route, request schema, and Prisma inquiry enum stay aligned", async () => {
+  const route = await readFile(new URL("../src/app/api/contact/route.ts", import.meta.url), "utf8");
+  const schema = await readFile(new URL("../src/lib/contact/schema.ts", import.meta.url), "utf8");
+  const prisma = await readFile(new URL("../prisma/schema.prisma", import.meta.url), "utf8");
+  assert.match(route, /export async function POST\(request: Request\)/);
+  const schemaValues = [...schema.matchAll(/^\s+"?([A-Z_]+)"?,?$/gm)].map((match) => match[1]);
+  const prismaEnum = prisma.match(/enum ContactInquiryType\s*\{([\s\S]*?)\}/)?.[1];
+  assert.ok(prismaEnum, "ContactInquiryType enum exists in Prisma schema");
+  const prismaValues = [...prismaEnum.matchAll(/^\s+([A-Z_]+)\s*$/gm)].map((match) => match[1]);
+  const inquiryValues = schemaValues.filter((value) => ["JOB_OPPORTUNITY", "FREELANCE_PROJECT", "COLLABORATION", "GENERAL_INQUIRY", "OTHER"].includes(value));
+  assert.deepEqual(inquiryValues, prismaValues);
+  for (const property of ["name", "email", "inquiryType", "message", "website"]) assert.match(schema, new RegExp(`\\b${property}:`));
+});
+
+test("shared async action feedback is stable, accessible, and reduced-motion aware", async () => {
+  const component = await readFile(new URL("../src/components/ui/AsyncActionContent.tsx", import.meta.url), "utf8");
+  const styles = await readFile(new URL("../src/components/ui/AsyncActionContent.module.css", import.meta.url), "utf8");
+  assert.match(component, /pending\s*=\s*false/);
+  assert.match(component, /pending\s*\?/);
+  assert.doesNotMatch(component, /aria-hidden=\{pending\}|aria-hidden=\{!pending\}/);
+  assert.equal((component.match(/className=\{styles\.spinner\}/g) ?? []).length, 1);
+  assert.match(styles, /width:\s*0\.85rem/);
+  assert.match(styles, /grid-area:\s*1\s*\/\s*1/);
+  assert.match(styles, /prefers-reduced-motion:\s*reduce/);
+  assert.match(styles, /animation:\s*none/);
+});
+
+test("theme bootstrap is external, pre-interactive, and preserves stored/system theme selection", async () => {
+  const layout = await readFile(new URL("../src/app/layout.tsx", import.meta.url), "utf8");
+  const bootstrap = await readFile(new URL("../public/theme-init.js", import.meta.url), "utf8");
+  const themeHook = await readFile(new URL("../src/hooks/use-theme.ts", import.meta.url), "utf8");
+  assert.match(layout, /<Script id="portfolio-theme-init" src="\/theme-init\.js" strategy="beforeInteractive"\s*\/>/);
+  assert.equal((layout.match(/portfolio-theme-init/g) ?? []).length, 1);
+  assert.match(themeHook, /const KEY = "portfolio-theme"/);
+
+  function run(stored: string | null, systemDark: boolean, storageThrows = false) {
+    const classes = new Set<string>();
+    const attributes = new Map<string, string>();
+    const root = {
+      classList: { toggle: (name: string, force: boolean) => force ? classes.add(name) : classes.delete(name) },
+      setAttribute: (name: string, value: string) => attributes.set(name, value),
+      style: {} as { colorScheme?: string },
+    };
+    runInNewContext(bootstrap, {
+      document: { documentElement: root },
+      localStorage: { getItem: () => { if (storageThrows) throw new Error("storage unavailable"); return stored; } },
+      window: { matchMedia: () => ({ matches: systemDark }) },
+    });
+    return { dark: classes.has("dark"), theme: attributes.get("data-theme"), colorScheme: root.style.colorScheme };
+  }
+
+  assert.deepEqual(run("dark", false), { dark: true, theme: "dark", colorScheme: "dark" });
+  assert.deepEqual(run("light", true), { dark: false, theme: "light", colorScheme: "light" });
+  assert.deepEqual(run(null, true), { dark: true, theme: "dark", colorScheme: "dark" });
+  assert.deepEqual(run(null, false), { dark: false, theme: "light", colorScheme: "light" });
+  assert.deepEqual(run(null, true, true), { dark: true, theme: "dark", colorScheme: "dark" });
+});
+
+test("async mutation controls use pending feedback and synchronous duplicate guards", async () => {
+  const files = [
+    "../src/components/admin/AboutSettingsManager.tsx",
+    "../src/components/admin/AdminSignOut.tsx",
+    "../src/components/admin/AssetManager.tsx",
+    "../src/components/admin/HeroSettingsManager.tsx",
+    "../src/components/admin/projects/ProjectForm.tsx",
+    "../src/components/admin/projects/ProjectMediaManager.tsx",
+    "../src/components/admin/projects/ProjectRowActions.tsx",
+    "../src/components/admin/ui/ConfirmationDialog.tsx",
+    "../src/components/auth/SignInForm.tsx",
+    "../src/components/auth/ForgotPasswordForm.tsx",
+    "../src/components/auth/SetInitialPassword.tsx",
+  ];
+  for (const file of files) {
+    const source = await readFile(new URL(file, import.meta.url), "utf8");
+    assert.match(source, /AuthButton|AsyncActionContent|<AsyncActionContent/, `${file} uses a shared async button`);
+    assert.match(source, /aria-busy/, `${file} exposes busy state`);
+    assert.match(source, /Ref\.current|\.current\.begin\(\)|KeysRef\.current/, `${file} guards duplicate requests synchronously`);
+  }
+  const theme = await readFile(new URL("../src/components/navbar/ThemeToggle.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(theme, /AsyncActionContent|spinner/i);
 });
 
 test("public WhatsApp links require a configured international number and safely encode the message", () => {

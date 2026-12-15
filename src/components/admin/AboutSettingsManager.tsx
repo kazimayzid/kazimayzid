@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { StatusMessage } from "@/components/admin/AdminHUD";
+import AsyncActionContent from "@/components/ui/AsyncActionContent";
 import {
   ABOUT_MAX_HEADING_LENGTH,
   ABOUT_MAX_PARAGRAPHS,
@@ -40,6 +41,7 @@ export default function AboutSettingsManager(initial: Props) {
   const [pending, setPending] = useState<AboutMutationIntent | null>(null);
   const [message, setMessage] = useState("");
   const [tone, setTone] = useState<"info" | "error" | "success">("info");
+  const pendingRef = useRef(false);
 
   function updateParagraph(index: number, paragraph: string) {
     setContent((current) => ({
@@ -59,6 +61,8 @@ export default function AboutSettingsManager(initial: Props) {
   }
 
   async function save(intent: AboutMutationIntent) {
+    if (pendingRef.current) return;
+    pendingRef.current = true;
     setPending(intent);
     setMessage("");
     try {
@@ -82,6 +86,7 @@ export default function AboutSettingsManager(initial: Props) {
       setTone("error");
       setMessage(error instanceof Error ? error.message : "About content could not be saved.");
     } finally {
+      pendingRef.current = false;
       setPending(null);
     }
   }
@@ -133,9 +138,9 @@ export default function AboutSettingsManager(initial: Props) {
       <div className="flex flex-wrap items-center justify-between gap-4 border-t hud-border-subtle pt-5">
         {message ? <StatusMessage tone={tone}>{message}</StatusMessage> : <span className="hud-muted text-xs">Draft saves do not change the public About section.</span>}
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="hud-button hud-button-secondary" disabled={pending !== null} onClick={() => void save("DRAFT")}>{pending === "DRAFT" ? "SAVING DRAFT…" : "SAVE DRAFT"}</button>
-          {hasStoredSetting && publicationState !== "DRAFT" && <button type="button" className="hud-button hud-button-danger" disabled={pending !== null} onClick={() => void save("UNPUBLISH")}>{pending === "UNPUBLISH" ? "UNPUBLISHING…" : "UNPUBLISH"}</button>}
-          <button type="button" className="hud-button" disabled={pending !== null} onClick={() => void save("PUBLISH")}>{pending === "PUBLISH" ? "PUBLISHING…" : "PUBLISH"}</button>
+          <button type="button" className="hud-button hud-button-secondary" disabled={pending !== null} aria-busy={pending === "DRAFT" || undefined} onClick={() => void save("DRAFT")}><AsyncActionContent pending={pending === "DRAFT"} pendingLabel="SAVING DRAFT…">SAVE DRAFT</AsyncActionContent></button>
+          {hasStoredSetting && publicationState !== "DRAFT" && <button type="button" className="hud-button hud-button-danger" disabled={pending !== null} aria-busy={pending === "UNPUBLISH" || undefined} onClick={() => void save("UNPUBLISH")}><AsyncActionContent pending={pending === "UNPUBLISH"} pendingLabel="UNPUBLISHING…">UNPUBLISH</AsyncActionContent></button>}
+          <button type="button" className="hud-button" disabled={pending !== null} aria-busy={pending === "PUBLISH" || undefined} onClick={() => void save("PUBLISH")}><AsyncActionContent pending={pending === "PUBLISH"} pendingLabel="PUBLISHING…">PUBLISH</AsyncActionContent></button>
         </div>
       </div>
     </section>

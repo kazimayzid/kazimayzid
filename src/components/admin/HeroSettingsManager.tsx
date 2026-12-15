@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, Facebook, FileText, Globe, Github, Instagram, Link2
 import AdminSelect from "@/components/admin/ui/AdminSelect";
 import ConfirmationDialog from "@/components/admin/ui/ConfirmationDialog";
 import { StatusMessage } from "@/components/admin/AdminHUD";
+import AsyncActionContent from "@/components/ui/AsyncActionContent";
 import { socialPlatforms } from "@/lib/hero-settings/schema";
 
 type CtaSettings = {
@@ -52,11 +53,13 @@ export default function HeroSettingsManager({ initial, maxUploadBytes }: Props) 
   const [socialLinks, setSocialLinks] = useState<SocialDraft[]>(initial.socialLinks.map((link, index) => ({ ...link, key: link.id ?? `initial-${index}` })));
   const [cv, setCv] = useState<CvMetadata>(initial.cv);
   const [pending, setPending] = useState(false);
-  const [cvPending, setCvPending] = useState(false);
+  const [cvAction, setCvAction] = useState<"upload" | "publish" | "remove" | null>(null);
   const [message, setMessage] = useState("");
   const [tone, setTone] = useState<"info" | "error" | "success">("info");
   const [removeOpen, setRemoveOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const settingsPendingRef = useRef(false);
+  const cvPendingRef = useRef(false);
 
   function updateLink(index: number, patch: Partial<SocialDraft>) {
     setSocialLinks((current) => current.map((link, row) => row === index ? { ...link, ...patch } : link));
@@ -74,7 +77,8 @@ export default function HeroSettingsManager({ initial, maxUploadBytes }: Props) 
 
   async function saveSettings(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (settingsPendingRef.current) return;
+    settingsPendingRef.current = true;
     setPending(true);
     setMessage("");
     try {
@@ -90,13 +94,14 @@ export default function HeroSettingsManager({ initial, maxUploadBytes }: Props) 
       setTone("error");
       setMessage(error instanceof Error ? error.message : "Hero settings could not be saved.");
     } finally {
+      settingsPendingRef.current = false;
       setPending(false);
     }
   }
 
   async function uploadCv(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (cvPending) return;
+    if (cvPendingRef.current) return;
     const form = event.currentTarget;
     const file = fileRef.current?.files?.[0];
     if (!file) {
@@ -104,7 +109,8 @@ export default function HeroSettingsManager({ initial, maxUploadBytes }: Props) 
       setMessage("Choose a PDF file first.");
       return;
     }
-    setCvPending(true);
+    cvPendingRef.current = true;
+    setCvAction("upload");
     setMessage("");
     try {
       const response = await fetch("/api/admin/settings/hero/cv", { method: "POST", body: new FormData(form) });
@@ -117,13 +123,15 @@ export default function HeroSettingsManager({ initial, maxUploadBytes }: Props) 
       setTone("error");
       setMessage(error instanceof Error ? error.message : "CV upload failed.");
     } finally {
-      setCvPending(false);
+      cvPendingRef.current = false;
+      setCvAction(null);
     }
   }
 
   async function setPublished(isPublished: boolean) {
-    if (!cv || cvPending) return;
-    setCvPending(true);
+    if (!cv || cvPendingRef.current) return;
+    cvPendingRef.current = true;
+    setCvAction("publish");
     setMessage("");
     try {
       const response = await fetch("/api/admin/settings/hero/cv", {
@@ -139,16 +147,25 @@ export default function HeroSettingsManager({ initial, maxUploadBytes }: Props) 
       setTone("error");
       setMessage(error instanceof Error ? error.message : "CV availability could not be updated.");
     } finally {
-      setCvPending(false);
+      cvPendingRef.current = false;
+      setCvAction(null);
     }
   }
 
   async function removeCv() {
-    const response = await fetch("/api/admin/settings/hero/cv", { method: "DELETE" });
-    await responseMessage(response, "CV could not be removed.");
-    setCv(null);
-    setTone("success");
-    setMessage("The current CV was removed and is no longer available publicly.");
+    if (cvPendingRef.current) throw new Error("Another CV action is already in progress.");
+    cvPendingRef.current = true;
+    setCvAction("remove");
+    try {
+      const response = await fetch("/api/admin/settings/hero/cv", { method: "DELETE" });
+      await responseMessage(response, "CV could not be removed.");
+      setCv(null);
+      setTone("success");
+      setMessage("The current CV was removed and is no longer available publicly.");
+    } finally {
+      cvPendingRef.current = false;
+      setCvAction(null);
+    }
   }
 
   return <div className="grid w-full gap-5">
@@ -174,7 +191,7 @@ export default function HeroSettingsManager({ initial, maxUploadBytes }: Props) 
       </div>
       <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t hud-border-subtle pt-5">
         {message ? <StatusMessage tone={tone}>{message}</StatusMessage> : <span className="hud-muted text-xs">Changes to buttons and social profiles save together.</span>}
-        <button type="submit" disabled={pending} className="hud-button">{pending ? "SAVING…" : "SAVE HERO SETTINGS"}</button>
+        <button type="submit" disabled={pending} aria-busy={pending || undefined} className="hud-button"><AsyncActionContent pending={pending} pendingLabel="SAVING…">SAVE HERO SETTINGS</AsyncActionContent></button>
       </div>
     </form>
 
@@ -192,15 +209,15 @@ export default function HeroSettingsManager({ initial, maxUploadBytes }: Props) 
         <div className="flex flex-wrap gap-2">
           <a href="/api/admin/settings/hero/cv/file" target="_blank" rel="noopener noreferrer" className="hud-button hud-button-secondary">PREVIEW</a>
           <a href="/api/admin/settings/hero/cv/file?download=1" className="hud-button hud-button-secondary">DOWNLOAD</a>
-          <button type="button" disabled={cvPending} onClick={() => void setPublished(!cv.isPublished)} className="hud-button">{cvPending ? "UPDATING…" : cv.isPublished ? "UNPUBLISH" : "PUBLISH"}</button>
-          <button type="button" onClick={() => setRemoveOpen(true)} className="hud-button hud-button-danger"><Trash2 size={15} /> REMOVE</button>
+          <button type="button" disabled={cvAction !== null} aria-busy={cvAction === "publish" || undefined} onClick={() => void setPublished(!cv.isPublished)} className="hud-button"><AsyncActionContent pending={cvAction === "publish"} pendingLabel="UPDATING…">{cv.isPublished ? "UNPUBLISH" : "PUBLISH"}</AsyncActionContent></button>
+          <button type="button" disabled={cvAction !== null} onClick={() => setRemoveOpen(true)} className="hud-button hud-button-danger"><Trash2 size={15} /> REMOVE</button>
         </div>
       </div> : <p className="hud-panel hud-muted mt-5 rounded-xl p-4 text-sm">No CV is configured.</p>}
       <form onSubmit={(event) => void uploadCv(event)} className="mt-5 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
         <label className="grid gap-2 text-sm text-cyan-50">{cv ? "Replace current CV" : "Upload CV"}
-          <input ref={fileRef} name="file" type="file" accept=".pdf,application/pdf" required disabled={cvPending} className="hud-file-control block w-full text-sm" />
+          <input ref={fileRef} name="file" type="file" accept=".pdf,application/pdf" required disabled={cvAction !== null} className="hud-file-control block w-full text-sm" />
         </label>
-        <button type="submit" disabled={cvPending} className="hud-button"><Plus size={15} />{cvPending ? "UPLOADING…" : cv ? "UPLOAD REPLACEMENT" : "UPLOAD PDF"}</button>
+        <button type="submit" disabled={cvAction !== null} aria-busy={cvAction === "upload" || undefined} className="hud-button"><AsyncActionContent pending={cvAction === "upload"} pendingLabel="UPLOADING…"><Plus size={15} />{cv ? "UPLOAD REPLACEMENT" : "UPLOAD PDF"}</AsyncActionContent></button>
       </form>
       <p className="hud-muted mt-3 text-xs">A replacement keeps the current publication state. A first upload stays unpublished until you enable it above.</p>
       {message && <p className={`mt-3 text-sm ${tone === "error" ? "text-rose-200" : tone === "success" ? "text-emerald-200" : "text-cyan-100"}`} role={tone === "error" ? "alert" : "status"} aria-live={tone === "error" ? "assertive" : "polite"}>{message}</p>}
@@ -242,7 +259,7 @@ export default function HeroSettingsManager({ initial, maxUploadBytes }: Props) 
       </div>
       <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t hud-border-subtle pt-5">
         {message ? <StatusMessage tone={tone}>{message}</StatusMessage> : <span className="hud-muted text-xs">Saved order controls the public icon row.</span>}
-        <button type="submit" disabled={pending} className="hud-button">{pending ? "SAVING…" : "SAVE HERO SETTINGS"}</button>
+        <button type="submit" disabled={pending} aria-busy={pending || undefined} className="hud-button"><AsyncActionContent pending={pending} pendingLabel="SAVING…">SAVE HERO SETTINGS</AsyncActionContent></button>
       </div>
     </form>
 

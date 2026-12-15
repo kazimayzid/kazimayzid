@@ -2,7 +2,11 @@ import "server-only";
 
 import { contactSubmissionSchema, type ContactSubmission } from "@/lib/contact/schema";
 import { isSameOriginMutation } from "@/server/request-security";
-import { submitContactMessage, type ContactSubmissionResult } from "@/server/contact-submission";
+import {
+  ContactPersistenceFailure,
+  submitContactMessage,
+  type ContactSubmissionResult,
+} from "@/server/contact-submission";
 
 const MAX_CONTACT_BODY_BYTES = 24 * 1024;
 const FIELD_ERROR_KEYS = new Set(["name", "email", "inquiryType", "message"]);
@@ -78,6 +82,86 @@ function json(body: Record<string, unknown>, status: number) {
   return Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 }
 
+const safeDatabaseMessages: Record<string, string> = {
+  P1001: "The database server could not be reached.",
+  P1002: "The database connection timed out.",
+  P1003: "The configured database was not found.",
+  P2021: "A required database table was not found.",
+  P2022: "A required database column was not found.",
+  "08001": "The database connection could not be established.",
+  "08006": "The database connection was lost.",
+  "28P01": "The database rejected authentication.",
+  "42501": "The database role lacks required permission.",
+  "42P01": "A required database table was not found.",
+  "42703": "A required database column was not found.",
+  UnsupportedNativeDataType: "The database adapter could not decode a result type returned by the query.",
+};
+
+function errorChain(error: unknown): unknown[] {
+  const chain: unknown[] = [];
+  const pending = [error];
+  const seen = new Set<unknown>();
+  while (pending.length > 0 && chain.length < 8) {
+    const current = pending.shift();
+    if (!current || typeof current !== "object" || seen.has(current)) continue;
+    seen.add(current);
+    chain.push(current);
+    if ("cause" in current) pending.push(current.cause);
+    if ("originalError" in current) pending.push(current.originalError);
+    if ("meta" in current && current.meta && typeof current.meta === "object" && "driverAdapterError" in current.meta) {
+      pending.push(current.meta.driverAdapterError);
+    }
+    if ("driverAdapterError" in current) pending.push(current.driverAdapterError);
+  }
+  return chain;
+}
+
+function readErrorCode(error: unknown): string | undefined {
+  if (!error || typeof error !== "object" || !("code" in error)) return undefined;
+  const code = error.code;
+  return typeof code === "string" && /^[A-Z0-9]{5}$/.test(code) ? code : undefined;
+}
+
+function readPostgresCode(error: unknown): string | undefined {
+  if (!error || typeof error !== "object") return undefined;
+  const candidates = ["originalCode", "code"] as const;
+  for (const key of candidates) {
+    const code = key in error ? error[key] : undefined;
+    if (typeof code === "string" && /^[0-9A-Z]{5}$/.test(code) && !/^P\d{4}$/.test(code)) return code;
+  }
+  return undefined;
+}
+
+function logContactPersistenceFailure(error: unknown) {
+  const persistenceFailure = error instanceof ContactPersistenceFailure ? error : undefined;
+  const chain = errorChain(persistenceFailure?.originalError ?? error);
+  const top = chain[0];
+  const errorName = top && typeof top === "object" && "name" in top && typeof top.name === "string"
+    ? top.name.replace(/[^A-Za-z0-9_.]/g, "").slice(0, 80) || "Error"
+    : "Error";
+  const codes = chain.map(readErrorCode).filter((code): code is string => Boolean(code));
+  const prismaCode = codes.find((code) => /^P\d{4}$/.test(code));
+  const postgresCode = chain.map(readPostgresCode).find((code): code is string => Boolean(code));
+  const driverErrorKind = chain.reduce<string | undefined>((kind, item) => {
+    if (kind || !item || typeof item !== "object" || !("kind" in item) || typeof item.kind !== "string") return kind;
+    return item.kind;
+  }, undefined);
+  const safeMessage = (driverErrorKind && safeDatabaseMessages[driverErrorKind])
+    || (prismaCode && safeDatabaseMessages[prismaCode])
+    || (postgresCode && safeDatabaseMessages[postgresCode])
+    || "Underlying error message omitted for privacy.";
+
+  console.error(JSON.stringify({
+    event: "contact_submission_failed",
+    stage: persistenceFailure?.stage ?? "persistence",
+    errorName,
+    ...(prismaCode ? { prismaCode } : {}),
+    ...(postgresCode ? { postgresCode } : {}),
+    ...(typeof driverErrorKind === "string" && /^[A-Za-z][A-Za-z0-9]{0,79}$/.test(driverErrorKind) ? { driverErrorKind } : {}),
+    safeMessage,
+  }));
+}
+
 export async function handleContactPost(
   request: Request,
   dependencies: ContactApiDependencies = defaultDependencies,
@@ -109,7 +193,8 @@ export async function handleContactPost(
       return json({ error: "Too many messages were sent from this email address. Please try again later." }, 429);
     }
     return json({ success: true, message: "Thanks for reaching out. Your message has been received." }, 201);
-  } catch {
+  } catch (error) {
+    if (process.env.NODE_ENV === "development") logContactPersistenceFailure(error);
     return json({ error: "We couldn't send your message right now. Please try again later." }, 503);
   }
 }
