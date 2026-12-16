@@ -66,7 +66,7 @@ export function StatusMessage({ children, tone = "info" }: { children: ReactNode
   return <p role={tone === "error" ? "alert" : "status"} aria-live={tone === "error" ? "assertive" : "polite"} style={{ color }} className="text-sm">{children}</p>;
 }
 
-export function DashboardSidebar({ open, close }: { open: boolean; close: () => void }) {
+export function DashboardSidebar({ open, close, newMessageCount }: { open: boolean; close: () => void; newMessageCount: number | null }) {
   const pathname = usePathname();
   return <>
     {open && <button aria-label="Close navigation" onClick={close} className="hud-nav-scrim fixed inset-0 z-10 lg:hidden" />}
@@ -74,16 +74,44 @@ export function DashboardSidebar({ open, close }: { open: boolean; close: () => 
       <div className="mb-8 flex items-center gap-3"><ArcReactor small /><div><div className="hud-brand text-sm">MAYZID.DEV</div><div className="hud-muted mt-1 text-[10px] tracking-[.2em]">CONTROL SYSTEM</div></div><button className="ml-auto text-cyan-100 lg:hidden" aria-label="Close navigation" onClick={close}><X size={20} /></button></div>
       <p className="hud-muted mb-2 px-2 text-[10px] font-bold tracking-[.2em]">COMMAND MENU</p>
       <nav className="space-y-1">{adminNavigation.map(({ label, icon: Icon, href, active }) => active
-        ? <Link key={label} href={href} aria-current={isAdminNavigationItemActive(href, pathname) ? "page" : undefined} onClick={close} className="hud-nav-link"><Icon size={17} />{label}</Link>
+        ? <Link key={label} href={href} aria-current={isAdminNavigationItemActive(href, pathname) ? "page" : undefined} aria-label={label === "Messages" && newMessageCount !== null && newMessageCount > 0 ? `${label}, ${newMessageCount} new messages` : undefined} onClick={close} className="hud-nav-link"><Icon size={17} />{label}{label === "Messages" && newMessageCount !== null && newMessageCount > 0 && <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full border border-cyan-200/40 bg-cyan-300/10 px-1.5 py-0.5 text-[10px] font-bold text-cyan-100">{newMessageCount > 99 ? "99+" : newMessageCount}</span>}</Link>
         : <span key={label} aria-disabled="true" title="This module is not available yet" className="hud-nav-link cursor-default opacity-55"><Icon size={17} />{label}<span className="ml-auto text-[10px]">SOON</span></span>)}</nav>
       <div className="hud-panel mt-auto rounded-lg p-3"><div className="flex items-center gap-2 text-xs"><span className="hud-live-dot" />AUTH NODE ONLINE</div><p className="hud-muted mt-1 text-xs">Neon Managed Auth</p></div>
     </aside>
   </>;
 }
 
-export function DashboardShell({ email, children }: { email: string; children: ReactNode }) {
+export function DashboardShell({ email, children, newMessageCount: initialNewMessageCount }: { email: string; children: ReactNode; newMessageCount?: number }) {
   const [open, setOpen] = useState(false);
   const [wheelOpen, setWheelOpen] = useState(false);
+  const [newMessageCount, setNewMessageCount] = useState<number | null>(initialNewMessageCount ?? null);
+  const pathname = usePathname();
+  useEffect(() => {
+    if (initialNewMessageCount !== undefined) setNewMessageCount(initialNewMessageCount);
+  }, [initialNewMessageCount]);
+  useEffect(() => {
+    if (!email) return;
+    const controller = new AbortController();
+    const refreshMessageCount = async () => {
+      try {
+        const response = await fetch("/api/admin/messages/summary", { cache: "no-store", signal: controller.signal });
+        if (!response.ok) {
+          setNewMessageCount(null);
+          return;
+        }
+        const summary = await response.json() as { newMessages?: unknown };
+        setNewMessageCount(typeof summary.newMessages === "number" && Number.isSafeInteger(summary.newMessages) && summary.newMessages >= 0 ? summary.newMessages : null);
+      } catch {
+        if (!controller.signal.aborted) setNewMessageCount(null);
+      }
+    };
+    if (initialNewMessageCount === undefined) void refreshMessageCount();
+    window.addEventListener("admin-messages-updated", refreshMessageCount);
+    return () => {
+      controller.abort();
+      window.removeEventListener("admin-messages-updated", refreshMessageCount);
+    };
+  }, [email, pathname, initialNewMessageCount]);
   useEffect(() => {
     const breakpoint = window.matchMedia("(max-width: 700px)");
     const closeDrawerOnMobileWheel = () => { if (breakpoint.matches) setOpen(false); };
@@ -92,7 +120,7 @@ export function DashboardShell({ email, children }: { email: string; children: R
     return () => breakpoint.removeEventListener("change", closeDrawerOnMobileWheel);
   }, []);
   return <div className="hud-layout hud-dashboard" inert={open || wheelOpen}>
-    <DashboardSidebar open={open} close={() => setOpen(false)} />
+    <DashboardSidebar open={open} close={() => setOpen(false)} newMessageCount={newMessageCount} />
     <div className="hud-main hud-scrollbar">
       <div className="hud-topbar">
         <div className="flex items-center gap-3"><button className="hud-button hud-mobile-toggle min-h-10 p-2" aria-label={open ? "Close navigation" : "Open navigation"} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <X size={19} /> : <Menu size={19} />}</button><div><p className="hud-muted text-[10px] font-semibold tracking-[.22em]">ADVANCED CONTROL SYSTEM</p><h1 className="hud-display mt-1 text-base sm:text-lg">COMMAND CENTER</h1></div></div>
@@ -100,6 +128,6 @@ export function DashboardShell({ email, children }: { email: string; children: R
       </div>
       {children}
     </div>
-    <RadialNavigation onOpenChange={setWheelOpen} />
+    <RadialNavigation onOpenChange={setWheelOpen} newMessageCount={newMessageCount ?? 0} />
   </div>;
 }

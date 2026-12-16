@@ -19,6 +19,15 @@ import { ABOUT_CONTENT_KEY, aboutContentSchema, aboutMutationSchema, defaultAbou
 import { getPublicAboutContent, saveAboutContent } from "../src/server/about-content";
 import { buildEmailUrl, buildTelephoneUrl, buildWhatsAppUrl, getPublicTelegramUrl, publicContactConfig } from "../src/data/public-contact";
 import { contactSubmissionSchema } from "../src/lib/contact/schema";
+import { createContactMessageHandlers } from "../src/server/contact-message-api";
+import {
+  ContactMessageError,
+  deleteContactMessage,
+  getContactMessageOverview,
+  listContactMessages,
+  updateContactMessageStatus,
+} from "../src/server/contact-messages";
+import type { ContactMessageDetails, ContactMessageListResult } from "../src/lib/contact/messages";
 import { handleContactPost } from "../src/server/contact-api";
 import { CONTACT_SUBMISSION_LIMIT, CONTACT_SUBMISSION_WINDOW_MS, ContactPersistenceFailure, submitContactMessage } from "../src/server/contact-submission";
 import type { PrismaClient } from "../src/generated/prisma/client";
@@ -46,6 +55,30 @@ function makeContactRequest(
       ...headers,
     },
     body: method === "GET" ? undefined : typeof body === "string" ? body : JSON.stringify(body),
+  });
+}
+
+function makeAdminMessageRequest(path: string, method = "GET", body?: unknown) {
+  return new Request(`https://portfolio.example${path}`, {
+    method,
+    headers: method === "PATCH" ? { "content-type": "application/json" } : undefined,
+    body: method === "PATCH" ? JSON.stringify(body) : undefined,
+  });
+}
+
+type ContactMessageApiDependencies = Parameters<typeof createContactMessageHandlers>[0];
+
+function makeAdminMessageHandlers(overrides: Partial<ContactMessageApiDependencies> = {}) {
+  const emptyResult: ContactMessageListResult = { messages: [], page: 1, pageSize: 20, total: 0, pages: 1 };
+  return createContactMessageHandlers({
+    authorize: async () => ({ user: { id: "owner-user", email: "owner@example.com" } }),
+    isSameOrigin: () => true,
+    getOverview: async () => ({ total: 0, newMessages: 0, read: 0, replied: 0, archived: 0 }),
+    list: async () => emptyResult,
+    get: async () => null,
+    updateStatus: async (_id, status) => ({ status }),
+    remove: async () => undefined,
+    ...overrides,
   });
 }
 
@@ -284,6 +317,204 @@ test("contact persistence reports safe failure stages without exposing the origi
         && !error.message.includes("message content"),
     );
   }
+});
+
+test("Admin message API authorizes listing, summary, details, status changes, and deletion", async () => {
+  let serviceCalls = 0;
+  const denied = makeAdminMessageHandlers({
+    authorize: async () => ({ response: new Response(null, { status: 401 }) }),
+    list: async () => { serviceCalls += 1; return { messages: [], page: 1, pageSize: 20, total: 0, pages: 1 }; },
+    getOverview: async () => { serviceCalls += 1; return { total: 0, newMessages: 0, read: 0, replied: 0, archived: 0 }; },
+    get: async () => { serviceCalls += 1; return null; },
+    updateStatus: async () => { serviceCalls += 1; return {}; },
+    remove: async () => { serviceCalls += 1; },
+  });
+
+  assert.equal((await denied.list(makeAdminMessageRequest("/api/admin/messages"))).status, 401);
+  assert.equal((await denied.summary()).status, 401);
+  assert.equal((await denied.detail("cmessage1")).status, 401);
+  assert.equal((await denied.update(makeAdminMessageRequest("/api/admin/messages/cmessage1", "PATCH", { status: "READ" }), "cmessage1")).status, 401);
+  assert.equal((await denied.remove(makeAdminMessageRequest("/api/admin/messages/cmessage1", "DELETE"), "cmessage1")).status, 401);
+  assert.equal(serviceCalls, 0);
+
+  let capturedFilters: unknown;
+  let updatedStatus = "";
+  const ownerApi = makeAdminMessageHandlers({
+    list: async (filters) => {
+      capturedFilters = filters;
+      return { messages: [], page: filters.page, pageSize: 20, total: 45, pages: 3 };
+    },
+    get: async () => ({ id: "cmessage1", status: "NEW" }),
+    updateStatus: async (_id, status) => { updatedStatus = status; return { status }; },
+    remove: async () => undefined,
+  });
+
+  const listed = await ownerApi.list(makeAdminMessageRequest("/api/admin/messages?q=alice%40example.com&status=READ&page=2"));
+  assert.equal(listed.status, 200);
+  assert.deepEqual(capturedFilters, { query: "alice@example.com", status: "READ", page: 2 });
+  assert.equal((await ownerApi.summary()).status, 200);
+  assert.equal((await ownerApi.detail("invalid.id")).status, 400);
+  assert.equal((await ownerApi.detail("cmessage1")).status, 200);
+  assert.equal((await ownerApi.update(makeAdminMessageRequest("/api/admin/messages/cmessage1", "PATCH", { status: "NEW" }), "cmessage1")).status, 400);
+  assert.equal((await ownerApi.update(makeAdminMessageRequest("/api/admin/messages/cmessage1", "PATCH", { status: "REPLIED" }), "cmessage1")).status, 200);
+  assert.equal(updatedStatus, "REPLIED");
+  assert.equal((await ownerApi.remove(makeAdminMessageRequest("/api/admin/messages/cmessage1", "DELETE"), "cmessage1")).status, 204);
+
+  const invalidFilters = await ownerApi.list(makeAdminMessageRequest("/api/admin/messages?status=UNKNOWN&page=2"));
+  assert.equal(invalidFilters.status, 400);
+  const missingApi = makeAdminMessageHandlers({ get: async () => null });
+  assert.equal((await missingApi.detail("cmessage1")).status, 404);
+  const crossSite = makeAdminMessageHandlers({ isSameOrigin: () => false });
+  assert.equal((await crossSite.update(makeAdminMessageRequest("/api/admin/messages/cmessage1", "PATCH", { status: "READ" }), "cmessage1")).status, 403);
+  assert.equal((await crossSite.remove(makeAdminMessageRequest("/api/admin/messages/cmessage1", "DELETE"), "cmessage1")).status, 403);
+});
+
+test("Admin message API redacts database errors from visitors", async () => {
+  const originalConsoleError = console.error;
+  const messages: string[] = [];
+  console.error = (...args: unknown[]) => { messages.push(args.map(String).join(" ")); };
+  try {
+    const api = makeAdminMessageHandlers({ list: async () => { throw new Error("private SQL and sender@example.com"); } });
+    const response = await api.list(makeAdminMessageRequest("/api/admin/messages"));
+    assert.equal(response.status, 500);
+    assert.doesNotMatch(await response.text(), /private SQL|sender@example\.com/);
+    assert.deepEqual(messages, ["Admin contact message request failed."]);
+  } finally {
+    console.error = originalConsoleError;
+  }
+});
+
+test("Admin message list searches name/email, filters status, and paginates 20 records", async () => {
+  let findArgs: unknown;
+  let countWhere: unknown;
+  const client = { contactMessage: {
+    findMany: async (args: unknown) => { findArgs = args; return []; },
+    count: async (args: { where: unknown }) => { countWhere = args.where; return 45; },
+  } } as unknown as Pick<PrismaClient, "contactMessage">;
+
+  const result = await listContactMessages({ query: " Alice Example ", status: "READ", page: 2 }, client);
+  assert.equal(result.page, 2);
+  assert.equal(result.pageSize, 20);
+  assert.equal(result.total, 45);
+  assert.equal(result.pages, 3);
+  assert.deepEqual(findArgs, {
+    where: {
+      status: "READ",
+      OR: [
+        { name: { contains: "Alice Example", mode: "insensitive" } },
+        { email: { contains: "Alice Example", mode: "insensitive" } },
+      ],
+    },
+    select: { id: true, name: true, email: true, inquiryType: true, message: true, status: true, createdAt: true },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    skip: 20,
+    take: 20,
+  });
+  assert.deepEqual(countWhere, (findArgs as { where: unknown }).where);
+});
+
+test("Admin message overview counts each persisted status with one grouped query", async () => {
+  let groupArgs: unknown;
+  const client = { contactMessage: {
+    groupBy: async (args: unknown) => {
+      groupArgs = args;
+      return [
+        { status: "NEW", _count: { _all: 3 } },
+        { status: "READ", _count: { _all: 2 } },
+        { status: "REPLIED", _count: { _all: 4 } },
+        { status: "ARCHIVED", _count: { _all: 1 } },
+      ];
+    },
+  } } as unknown as Pick<PrismaClient, "contactMessage">;
+  assert.deepEqual(await getContactMessageOverview(client), { total: 10, newMessages: 3, read: 2, replied: 4, archived: 1 });
+  assert.deepEqual(groupArgs, { by: ["status"], _count: { _all: true } });
+});
+
+test("Admin message status transitions preserve lifecycle timestamps and reject concurrent stale updates", async () => {
+  const originalReadAt = null;
+  const originalRepliedAt = null;
+  let current: ContactMessageDetails = {
+    id: "cmessage1",
+    name: "Synthetic Sender",
+    email: "sender@example.com",
+    inquiryType: "OTHER",
+    message: "A synthetic message with enough content for this test.",
+    status: "NEW",
+    subject: null,
+    createdAt: new Date("2026-12-01T00:00:00.000Z"),
+    updatedAt: new Date("2026-12-01T00:00:00.000Z"),
+    readAt: originalReadAt,
+    repliedAt: originalRepliedAt,
+    archivedAt: null,
+  };
+  let updateCalls = 0;
+  const transaction = { contactMessage: {
+    findUnique: async () => current,
+    updateMany: async (args: { data: Record<string, unknown> }) => {
+      updateCalls += 1;
+      current = { ...current, ...args.data } as ContactMessageDetails;
+      return { count: 1 };
+    },
+  } };
+  const client = {
+    contactMessage: transaction.contactMessage,
+    $transaction: async <T>(callback: (tx: typeof transaction) => Promise<T>) => callback(transaction),
+  } as unknown as Pick<PrismaClient, "$transaction" | "contactMessage">;
+
+  const firstTime = new Date("2026-12-16T00:00:00.000Z");
+  await updateContactMessageStatus("cmessage1", "READ", client, firstTime);
+  assert.equal(current.status, "READ");
+  assert.equal(new Date(current.readAt!).getTime(), firstTime.getTime());
+  assert.equal(current.repliedAt, originalRepliedAt);
+
+  const replyTime = new Date("2026-12-16T00:01:00.000Z");
+  await updateContactMessageStatus("cmessage1", "REPLIED", client, replyTime);
+  assert.equal(current.status, "REPLIED");
+  assert.equal(new Date(current.readAt!).getTime(), firstTime.getTime());
+  assert.equal(new Date(current.repliedAt!).getTime(), replyTime.getTime());
+
+  const archiveTime = new Date("2026-12-16T00:02:00.000Z");
+  await updateContactMessageStatus("cmessage1", "ARCHIVED", client, archiveTime);
+  assert.equal(current.status, "ARCHIVED");
+  assert.equal(new Date(current.readAt!).getTime(), firstTime.getTime());
+  assert.equal(new Date(current.repliedAt!).getTime(), replyTime.getTime());
+  assert.equal(new Date(current.archivedAt!).getTime(), archiveTime.getTime());
+  await updateContactMessageStatus("cmessage1", "ARCHIVED", client, new Date("2026-12-16T00:03:00.000Z"));
+  assert.equal(updateCalls, 3);
+
+  const staleClient = {
+    contactMessage: {
+      findUnique: async () => current,
+      updateMany: async () => ({ count: 0 }),
+    },
+    $transaction: async <T>(callback: (tx: typeof transaction) => Promise<T>) => callback({
+      contactMessage: {
+        findUnique: async () => current,
+        updateMany: async () => ({ count: 0 }),
+      },
+    }),
+  } as unknown as Pick<PrismaClient, "$transaction" | "contactMessage">;
+  await assert.rejects(updateContactMessageStatus("cmessage1", "READ", staleClient), (error: unknown) => error instanceof ContactMessageError && error.status === 409);
+  await assert.rejects(updateContactMessageStatus("bad.id", "READ", client), (error: unknown) => error instanceof ContactMessageError && error.status === 400);
+});
+
+test("Admin message deletion rejects missing records and page routes use the existing owner guard", async () => {
+  const missingClient = { contactMessage: { deleteMany: async () => ({ count: 0 }) } } as unknown as Pick<PrismaClient, "contactMessage">;
+  await assert.rejects(deleteContactMessage("cmessage1", missingClient), (error: unknown) => error instanceof ContactMessageError && error.status === 404);
+  const listingPage = await readFile(new URL("../src/app/admin/messages/page.tsx", import.meta.url), "utf8");
+  const detailPage = await readFile(new URL("../src/app/admin/messages/[id]/page.tsx", import.meta.url), "utf8");
+  const routeBinding = await readFile(new URL("../src/server/contact-message-routes.ts", import.meta.url), "utf8");
+  const detailActions = await readFile(new URL("../src/components/admin/messages/ContactMessageActions.tsx", import.meta.url), "utf8");
+  assert.match(listingPage, /requireAdmin\(\)/);
+  assert.match(detailPage, /requireAdmin\(\)/);
+  assert.match(routeBinding, /authorize: getAdminAccess/);
+  assert.match(routeBinding, /isSameOrigin: isSameOriginMutation/);
+  assert.match(detailActions, /initialStatus !== "NEW"/);
+  assert.match(detailActions, /updateStatus\("READ"\)/);
+  assert.match(detailActions, /ConfirmationDialog/);
+  assert.match(detailActions, /window\.dispatchEvent\(new Event\("admin-messages-updated"\)\)/);
+  assert.match(detailPage, /whitespace-pre-wrap/);
+  assert.doesNotMatch(detailPage, /dangerouslySetInnerHTML/);
 });
 
 test("contact form exposes accessible feedback, blocks duplicates, and resets only after confirmed success", async () => {

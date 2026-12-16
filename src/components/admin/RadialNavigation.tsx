@@ -38,7 +38,7 @@ function pointerAngle(event: ReactPointerEvent<HTMLElement>, element: HTMLElemen
   return Math.atan2(dx, -dy) * 180 / Math.PI;
 }
 
-export default function RadialNavigation({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
+export default function RadialNavigation({ onOpenChange, newMessageCount = 0 }: { onOpenChange: (open: boolean) => void; newMessageCount?: number }) {
   const pathname = usePathname();
   const [isMobile, setIsMobile] = useState(false);
   const [open, setOpen] = useState(false);
@@ -288,15 +288,16 @@ export default function RadialNavigation({ onOpenChange }: { onOpenChange: (open
                     <Link
                       href={item.href}
                       data-wheel-focusable="true"
-                      aria-label={item.label}
                       aria-current={active ? "page" : undefined}
                       className="radial-wheel-link"
                       data-active={active}
                       onFocus={() => focusWheelItem(angle)}
                       onClick={() => closeWheel(false)}
+                      aria-label={item.label === "Messages" && newMessageCount > 0 ? `${item.label}, ${newMessageCount} new messages` : item.label}
                     >
                       <Icon size={19} strokeWidth={1.5} aria-hidden="true" />
                       <span>{item.shortLabel}</span>
+                      {item.label === "Messages" && newMessageCount > 0 && <span className="radial-message-count" aria-hidden="true">{newMessageCount > 99 ? "99+" : newMessageCount}</span>}
                     </Link>
                   </div>
                 );
