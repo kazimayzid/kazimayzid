@@ -8,11 +8,14 @@ type Access = { user: AdminUser; response?: never } | { user?: never; response: 
 type Dependencies = {
   authorize: () => Promise<Access>;
   isSameOrigin: (request: Request) => boolean;
-  retry: (messageId: string, confirmPossibleDuplicate: boolean) => Promise<unknown>;
+  retry: (messageId: string, confirmPossibleDuplicate: boolean, confirmConfigurationCorrected: boolean) => Promise<unknown>;
   getSummary: (messageId: string) => Promise<ContactNotificationSummary | null>;
 };
 
-const retrySchema = z.object({ confirmPossibleDuplicate: z.boolean().optional().default(false) }).strict();
+const retrySchema = z.object({
+  confirmPossibleDuplicate: z.boolean().optional().default(false),
+  confirmConfigurationCorrected: z.boolean().optional().default(false),
+}).strict();
 
 function json(body: Record<string, unknown>, status = 200) {
   return Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
@@ -33,7 +36,7 @@ export function createContactNotificationHandlers(dependencies: Dependencies) {
       if (!parsed.success) return json({ error: "Invalid retry request." }, 400);
 
       try {
-        await dependencies.retry(messageId, parsed.data.confirmPossibleDuplicate);
+        await dependencies.retry(messageId, parsed.data.confirmPossibleDuplicate, parsed.data.confirmConfigurationCorrected);
         const notification = await dependencies.getSummary(messageId);
         return notification ? json({ notification }) : json({ error: "Notification record not found." }, 404);
       } catch (error) {

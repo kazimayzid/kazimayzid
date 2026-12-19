@@ -19,6 +19,7 @@ import { ABOUT_CONTENT_KEY, aboutContentSchema, aboutMutationSchema, defaultAbou
 import { getPublicAboutContent, saveAboutContent } from "../src/server/about-content";
 import { buildEmailUrl, buildTelephoneUrl, buildWhatsAppUrl, getPublicTelegramUrl, publicContactConfig } from "../src/data/public-contact";
 import { contactSubmissionSchema } from "../src/lib/contact/schema";
+import { getContactNotificationFailureKind } from "../src/lib/contact/notification-retry";
 import { createContactMessageHandlers } from "../src/server/contact-message-api";
 import { createContactNotificationHandlers } from "../src/server/contact-notification-api";
 import { processContactNotification, resolveTelegramConfiguration, retryContactNotification, sendTelegramMessage } from "../src/server/telegram-notifications";
@@ -499,17 +500,31 @@ function makeNotificationClient(initialStatus = "PENDING", initialAttempts = 0) 
     },
   };
   let claimCount = 0;
+  let fencedWriteMisses = 0;
   const updateMany = async (args: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+    const expectedStatus = args.where.status;
+    const statusMatches = typeof expectedStatus === "string"
+      ? row.status === expectedStatus
+      : expectedStatus && typeof expectedStatus === "object" && "in" in expectedStatus
+        ? (expectedStatus.in as string[]).includes(row.status)
+        : true;
+    const expectedAttempt = args.where.attemptCount;
+    const attemptMatches = typeof expectedAttempt === "number"
+      ? row.attemptCount === expectedAttempt
+      : expectedAttempt && typeof expectedAttempt === "object" && "lt" in expectedAttempt
+        ? row.attemptCount < Number(expectedAttempt.lt)
+        : true;
     if (args.where.leaseUntil) {
       const leaseLimit = (args.where.leaseUntil as { lte?: Date }).lte;
-      if (row.status === "PROCESSING" && leaseLimit && row.leaseUntil && row.leaseUntil <= leaseLimit) {
+      if (statusMatches && attemptMatches && row.status === "PROCESSING" && leaseLimit && row.leaseUntil && row.leaseUntil <= leaseLimit) {
         Object.assign(row, args.data);
         return { count: 1 };
       }
       return { count: 0 };
     }
     if (args.data.status === "PROCESSING") {
-      if (row.status !== "PENDING" && row.status !== "FAILED") return { count: 0 };
+      const due = (args.where.nextAttemptAt as { lte?: Date } | undefined)?.lte;
+      if (!statusMatches || !attemptMatches || (due && row.nextAttemptAt > due)) return { count: 0 };
       claimCount += 1;
       row.status = "PROCESSING";
       row.attemptCount += 1;
@@ -517,25 +532,28 @@ function makeNotificationClient(initialStatus = "PENDING", initialAttempts = 0) 
       row.leaseUntil = args.data.leaseUntil as Date;
       return { count: 1 };
     }
-    if (args.where.status === "OUTCOME_UNKNOWN" && args.data.status === "PENDING") {
-      if (row.status !== "OUTCOME_UNKNOWN") return { count: 0 };
-    } else if (args.where.status === "PROCESSING" && row.status !== "PROCESSING") return { count: 0 };
+    if (!statusMatches || !attemptMatches) {
+      if (expectedStatus === "PROCESSING" && typeof expectedAttempt === "number") fencedWriteMisses += 1;
+      return { count: 0 };
+    }
+    const leaseLimit = (args.where.leaseUntil as { lte?: Date } | undefined)?.lte;
+    if (leaseLimit && (!row.leaseUntil || row.leaseUntil > leaseLimit)) return { count: 0 };
     Object.assign(row, args.data);
     if (typeof args.data.attemptCount === "object" && args.data.attemptCount && "increment" in args.data.attemptCount) {
-      row.attemptCount += Number((args.data.attemptCount as { increment: number }).increment) - row.attemptCount;
+      row.attemptCount += Number((args.data.attemptCount as { increment: number }).increment);
     }
     return { count: 1 };
   };
   const client = {
     contactNotificationOutbox: {
       updateMany,
-      findUnique: async () => row,
+      findUnique: async () => ({ ...row, contactMessage: { ...row.contactMessage } }),
     },
     $transaction: async <T>(callback: (transaction: { contactNotificationOutbox: { updateMany: typeof updateMany; findUnique: (args?: unknown) => Promise<typeof row> } }) => Promise<T>) => callback({
-      contactNotificationOutbox: { updateMany, findUnique: async () => row },
+      contactNotificationOutbox: { updateMany, findUnique: async () => ({ ...row, contactMessage: { ...row.contactMessage } }) },
     }),
   } as unknown as PrismaClient;
-  return { client, row, getClaimCount: () => claimCount };
+  return { client, row, getClaimCount: () => claimCount, getFencedWriteMisses: () => fencedWriteMisses };
 }
 
 test("notification processing atomically claims, sends after the claim transaction, and persists Telegram acceptance", async () => {
@@ -581,6 +599,184 @@ test("concurrent workers cannot both claim and send the same notification", asyn
   assert.equal(sends, 1);
   assert.equal(fixture.getClaimCount(), 1);
   assert.equal(fixture.row.status, "SENT");
+});
+
+test("a delayed success from an expired attempt cannot overwrite the newer attempt or clear its lease", async () => {
+  const startedAt = new Date("2026-12-16T00:01:00.000Z");
+  const retryAt = new Date(startedAt.getTime() + 21_000);
+  const fixture = makeNotificationClient();
+  let resolveOld!: (value: { kind: "accepted"; messageId: number }) => void;
+  let resolveCurrent!: (value: { kind: "accepted"; messageId: number }) => void;
+  let oldSendStarted!: () => void;
+  let currentSendStarted!: () => void;
+  const oldStarted = new Promise<void>((resolve) => { oldSendStarted = resolve; });
+  const currentStarted = new Promise<void>((resolve) => { currentSendStarted = resolve; });
+  const oldResult = processContactNotification("outbox-1", {
+    client: fixture.client,
+    env: telegramTestEnv,
+    now: startedAt,
+    send: () => {
+      oldSendStarted();
+      return new Promise((resolve) => { resolveOld = resolve; });
+    },
+  });
+  await oldStarted;
+  assert.equal(fixture.row.status, "PROCESSING");
+  assert.equal(fixture.row.attemptCount, 1);
+
+  const recovered = await processContactNotification("outbox-1", {
+    client: fixture.client,
+    env: telegramTestEnv,
+    now: retryAt,
+    send: async () => { throw new Error("stale recovery must not send"); },
+  });
+  assert.deepEqual(recovered, { status: "OUTCOME_UNKNOWN" });
+
+  const currentResult = retryContactNotification("message-1", true, fixture.client, retryAt, {
+    env: telegramTestEnv,
+    send: () => {
+      currentSendStarted();
+      return new Promise((resolve) => { resolveCurrent = resolve; });
+    },
+  });
+  await currentStarted;
+  const currentLease = fixture.row.leaseUntil;
+  assert.equal(fixture.row.status, "PROCESSING");
+  assert.equal(fixture.row.attemptCount, 2);
+
+  resolveOld({ kind: "accepted", messageId: 901 });
+  assert.deepEqual(await oldResult, { status: "PROCESSING" });
+  assert.equal(fixture.getFencedWriteMisses(), 1);
+  assert.equal(fixture.row.status, "PROCESSING");
+  assert.equal(fixture.row.attemptCount, 2);
+  assert.equal(fixture.row.leaseUntil, currentLease);
+  assert.equal(fixture.row.telegramMessageId, null);
+
+  resolveCurrent({ kind: "accepted", messageId: 902 });
+  assert.deepEqual(await currentResult, { status: "SENT" });
+  assert.equal(fixture.row.status, "SENT");
+  assert.equal(fixture.row.telegramMessageId, 902);
+  assert.equal(fixture.row.leaseUntil, null);
+});
+
+test("a delayed failure from an expired attempt cannot clear a newer attempt lease", async () => {
+  const startedAt = new Date("2026-12-16T00:01:00.000Z");
+  const retryAt = new Date(startedAt.getTime() + 21_000);
+  const fixture = makeNotificationClient();
+  let resolveOld!: (value: { kind: "failed"; code: string; retryable: boolean }) => void;
+  let resolveCurrent!: (value: { kind: "accepted"; messageId: number }) => void;
+  let oldSendStarted!: () => void;
+  let currentSendStarted!: () => void;
+  const oldStarted = new Promise<void>((resolve) => { oldSendStarted = resolve; });
+  const currentStarted = new Promise<void>((resolve) => { currentSendStarted = resolve; });
+  const oldResult = processContactNotification("outbox-1", {
+    client: fixture.client,
+    env: telegramTestEnv,
+    now: startedAt,
+    send: () => {
+      oldSendStarted();
+      return new Promise((resolve) => { resolveOld = resolve; });
+    },
+  });
+  await oldStarted;
+  await processContactNotification("outbox-1", {
+    client: fixture.client,
+    env: telegramTestEnv,
+    now: retryAt,
+    send: async () => { throw new Error("stale recovery must not send"); },
+  });
+  const currentResult = retryContactNotification("message-1", true, fixture.client, retryAt, {
+    env: telegramTestEnv,
+    send: () => {
+      currentSendStarted();
+      return new Promise((resolve) => { resolveCurrent = resolve; });
+    },
+  });
+  await currentStarted;
+  const currentLease = fixture.row.leaseUntil;
+
+  resolveOld({ kind: "failed", code: "TELEGRAM_PROVIDER_UNAVAILABLE", retryable: true });
+  assert.deepEqual(await oldResult, { status: "PROCESSING" });
+  assert.equal(fixture.getFencedWriteMisses(), 1);
+  assert.equal(fixture.row.status, "PROCESSING");
+  assert.equal(fixture.row.attemptCount, 2);
+  assert.equal(fixture.row.leaseUntil, currentLease);
+  assert.equal(fixture.row.lastErrorCode, null);
+
+  resolveCurrent({ kind: "accepted", messageId: 903 });
+  assert.deepEqual(await currentResult, { status: "SENT" });
+  assert.equal(fixture.row.telegramMessageId, 903);
+});
+
+test("concurrent confirmed retries can release and claim an unknown notification only once", async () => {
+  const fixedNow = new Date("2026-12-16T00:01:00.000Z");
+  const fixture = makeNotificationClient("OUTCOME_UNKNOWN", 1);
+  let sends = 0;
+  const retry = () => retryContactNotification("message-1", true, fixture.client, fixedNow, {
+    env: telegramTestEnv,
+    send: async () => { sends += 1; return { kind: "accepted", messageId: 904 }; },
+  });
+  const results = await Promise.allSettled([retry(), retry()]);
+  assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
+  assert.equal(results.filter((result) => result.status === "rejected").length, 1);
+  assert.equal(sends, 1);
+  assert.equal(fixture.getClaimCount(), 1);
+  assert.equal(fixture.row.attemptCount, 2);
+  assert.equal(fixture.row.status, "SENT");
+});
+
+test("permanent notification failures require corrected-configuration confirmation while due transient failures remain retryable", async () => {
+  const fixedNow = new Date("2026-12-16T00:01:00.000Z");
+  const permanent = makeNotificationClient("FAILED", 1);
+  permanent.row.lastErrorCode = "TELEGRAM_UNAUTHORIZED";
+  permanent.row.nextAttemptAt = fixedNow;
+  await assert.rejects(
+    retryContactNotification("message-1", false, permanent.client, fixedNow, { env: telegramTestEnv }),
+    /Check and correct the Telegram configuration/,
+  );
+  await assert.rejects(
+    retryContactNotification("message-1", false, permanent.client, fixedNow, {
+      env: { ...telegramTestEnv, TELEGRAM_BOT_TOKEN: "" },
+      confirmConfigurationCorrected: true,
+    }),
+    /Correct the Telegram and site URL configuration/,
+  );
+  assert.equal(permanent.getClaimCount(), 0);
+  const corrected = await retryContactNotification("message-1", false, permanent.client, fixedNow, {
+    env: telegramTestEnv,
+    confirmConfigurationCorrected: true,
+    send: async () => ({ kind: "accepted", messageId: 905 }),
+  });
+  assert.deepEqual(corrected, { status: "SENT" });
+
+  const transient = makeNotificationClient("FAILED", 1);
+  transient.row.lastErrorCode = "TELEGRAM_RATE_LIMITED";
+  transient.row.nextAttemptAt = fixedNow;
+  const retried = await retryContactNotification("message-1", false, transient.client, fixedNow, {
+    env: telegramTestEnv,
+    send: async () => ({ kind: "accepted", messageId: 906 }),
+  });
+  assert.deepEqual(retried, { status: "SENT" });
+});
+
+test("notification failure classification keeps permanent retries explicit and unknown failures closed", async () => {
+  assert.equal(getContactNotificationFailureKind("TELEGRAM_RATE_LIMITED"), "transient");
+  assert.equal(getContactNotificationFailureKind("TELEGRAM_CONFIGURATION_MISSING"), "configuration");
+  assert.equal(getContactNotificationFailureKind("TELEGRAM_UNAUTHORIZED"), "permanent");
+  assert.equal(getContactNotificationFailureKind("UNRECOGNIZED_ERROR"), "unknown");
+  const ui = await readFile(new URL("../src/components/admin/messages/TelegramNotificationActions.tsx", import.meta.url), "utf8");
+  assert.match(ui, /RETRY AFTER CHECKING CONFIGURATION/);
+  assert.match(ui, /I CHECKED — RETRY TELEGRAM/);
+  assert.match(ui, /configurationRetryEligible/);
+});
+
+test("Next App Router retry route is placed at the URL called by the Admin UI", async () => {
+  const route = await readFile(new URL("../src/app/api/admin/messages/[id]/notification/route.ts", import.meta.url), "utf8");
+  const ui = await readFile(new URL("../src/components/admin/messages/TelegramNotificationActions.tsx", import.meta.url), "utf8");
+  assert.match(route, /export async function POST\(request: Request/);
+  assert.match(route, /params: Promise<\{ id: string \}>/);
+  assert.match(ui, /`\/api\/admin\/messages\/\$\{encodeURIComponent\(messageId\)\}\/notification`/);
+  await assert.rejects(readFile(new URL("../src/app/api/admin/messages/'[id]'/notification/route.ts", import.meta.url)));
 });
 
 test("missing Telegram configuration keeps the outbox durable and marks a safe failure code", async () => {
@@ -655,6 +851,7 @@ test("contact API returns 201 after persistence even when Telegram processing fa
 
 test("Admin Telegram retry route requires same-origin owner access and explicit ambiguity confirmation", async () => {
   let retryCalls = 0;
+  let configurationConfirmation = false;
   const unauthorized = createContactNotificationHandlers({
     authorize: async () => ({ response: new Response(null, { status: 401 }) }),
     isSameOrigin: () => true,
@@ -669,7 +866,11 @@ test("Admin Telegram retry route requires same-origin owner access and explicit 
   const owner = createContactNotificationHandlers({
     authorize: async () => ({ user: { id: "owner", email: "owner@example.com" } }),
     isSameOrigin: () => true,
-    retry: async (_id, confirmed) => { retryCalls += 1; if (!confirmed) throw new Error("unexpected"); },
+    retry: async (_id, confirmed, configurationChecked) => {
+      retryCalls += 1;
+      configurationConfirmation = configurationChecked;
+      if (!confirmed) throw new Error("unexpected");
+    },
     getSummary: async () => ({
       id: "outbox-1", eventType: "OWNER_NEW_CONTACT", status: "SENT", attemptCount: 2,
       nextAttemptAt: new Date(), lastAttemptAt: new Date(), leaseUntil: null, acceptedAt: new Date(), telegramMessageId: 5, lastErrorCode: null,
@@ -682,8 +883,9 @@ test("Admin Telegram retry route requires same-origin owner access and explicit 
     getSummary: async () => null,
   });
   assert.equal((await crossSite.retry(makeRequest({ confirmPossibleDuplicate: true }), "message-1")).status, 403);
-  assert.equal((await owner.retry(makeRequest({ confirmPossibleDuplicate: true }), "message-1")).status, 200);
+  assert.equal((await owner.retry(makeRequest({ confirmPossibleDuplicate: true, confirmConfigurationCorrected: true }), "message-1")).status, 200);
   assert.equal(retryCalls, 1);
+  assert.equal(configurationConfirmation, true);
 });
 
 test("Admin message API authorizes listing, summary, details, status changes, and deletion", async () => {

@@ -9,8 +9,10 @@ import { getContactNotificationSummary, retryContactNotification } from "@/serve
 export const contactNotificationHandlers = createContactNotificationHandlers({
   authorize: getAdminAccess,
   isSameOrigin: isSameOriginMutation,
-  retry: async (messageId, confirmPossibleDuplicate) => {
-    const result = await retryContactNotification(messageId, confirmPossibleDuplicate);
+  retry: async (messageId, confirmPossibleDuplicate, confirmConfigurationCorrected) => {
+    const result = await retryContactNotification(messageId, confirmPossibleDuplicate, undefined, undefined, {
+      confirmConfigurationCorrected,
+    });
     revalidatePath("/admin/messages");
     revalidatePath(`/admin/messages/${messageId}`);
     revalidatePath("/admin/dashboard");

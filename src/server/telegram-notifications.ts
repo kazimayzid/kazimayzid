@@ -7,6 +7,7 @@ import {
 } from "@/generated/prisma/client";
 import { parsePublicEnv, parseServerEnv } from "@/lib/env";
 import { isValidContactMessageId } from "@/lib/contact/messages";
+import { getContactNotificationFailureKind } from "@/lib/contact/notification-retry";
 import { getDb } from "@/server/db";
 
 export const TELEGRAM_NOTIFICATION_MAX_ATTEMPTS = 5;
@@ -157,6 +158,20 @@ function buildNotificationText(message: {
   ].join("\n").slice(0, 3900);
 }
 
+function hasValidCurrentNotificationConfiguration(env: Record<string, string | undefined>): boolean {
+  if (resolveTelegramConfiguration(env).kind !== "ready") return false;
+  try {
+    const configured = parsePublicEnv(env).NEXT_PUBLIC_SITE_URL;
+    if (!configured) return false;
+    const parsed = new URL(configured);
+    return (parsed.protocol === "https:" || parsed.protocol === "http:")
+      && !parsed.username && !parsed.password
+      && !(env.VERCEL_ENV === "production" && parsed.protocol !== "https:");
+  } catch {
+    return false;
+  }
+}
+
 type ProcessResult = { status: ContactNotificationSummary["status"] | "NOT_FOUND" | "NOT_ELIGIBLE" };
 
 async function markConfigurationFailure(
@@ -220,6 +235,8 @@ export async function processContactNotification(
     });
     if (stale.count > 0) return { kind: "stale" as const };
 
+    // attemptCount is a monotonic per-outbox generation (bounded by the attempt cap).
+    // Return the claimed generation so delayed workers cannot finalize a newer claim.
     const claim = await transaction.contactNotificationOutbox.updateMany({
       where: {
         id,
@@ -242,7 +259,7 @@ export async function processContactNotification(
       where: { id },
       include: { contactMessage: { select: { name: true, email: true, inquiryType: true, message: true, createdAt: true } } },
     });
-    return row ? { kind: "claimed" as const, row } : { kind: "missing" as const };
+    return row ? { kind: "claimed" as const, row, attemptIdentity: row.attemptCount } : { kind: "missing" as const };
   });
 
   if (claimed.kind === "stale") return { status: ContactNotificationStatus.OUTCOME_UNKNOWN };
@@ -259,8 +276,8 @@ export async function processContactNotification(
   );
 
   if (result.kind === "accepted") {
-    await client.contactNotificationOutbox.updateMany({
-      where: { id, status: ContactNotificationStatus.PROCESSING },
+    const finalized = await client.contactNotificationOutbox.updateMany({
+      where: { id, status: ContactNotificationStatus.PROCESSING, attemptCount: claimed.attemptIdentity },
       data: {
         status: ContactNotificationStatus.SENT,
         telegramMessageId: result.messageId,
@@ -271,15 +288,17 @@ export async function processContactNotification(
         updatedAt: now,
       },
     });
-    return { status: ContactNotificationStatus.SENT };
+    if (finalized.count === 1) return { status: ContactNotificationStatus.SENT };
+    return getCurrentNotificationStatus(client, id);
   }
 
   if (result.kind === "unknown") {
-    await client.contactNotificationOutbox.updateMany({
-      where: { id, status: ContactNotificationStatus.PROCESSING },
+    const finalized = await client.contactNotificationOutbox.updateMany({
+      where: { id, status: ContactNotificationStatus.PROCESSING, attemptCount: claimed.attemptIdentity },
       data: { status: ContactNotificationStatus.OUTCOME_UNKNOWN, leaseUntil: null, lastErrorCode: result.code, updatedAt: now },
     });
-    return { status: ContactNotificationStatus.OUTCOME_UNKNOWN };
+    if (finalized.count === 1) return { status: ContactNotificationStatus.OUTCOME_UNKNOWN };
+    return getCurrentNotificationStatus(client, id);
   }
 
   const currentAttempt = claimed.row.attemptCount;
@@ -289,11 +308,20 @@ export async function processContactNotification(
   const nextAttemptAt = result.retryable && currentAttempt < TELEGRAM_NOTIFICATION_MAX_ATTEMPTS
     ? new Date(now.getTime() + Math.min(backoffMs, MAX_RETRY_DELAY_MS))
     : now;
-  await client.contactNotificationOutbox.updateMany({
-    where: { id, status: ContactNotificationStatus.PROCESSING },
+  const finalized = await client.contactNotificationOutbox.updateMany({
+    where: { id, status: ContactNotificationStatus.PROCESSING, attemptCount: claimed.attemptIdentity },
     data: { status: ContactNotificationStatus.FAILED, nextAttemptAt, leaseUntil: null, lastErrorCode: result.code, updatedAt: now },
   });
-  return { status: ContactNotificationStatus.FAILED };
+  if (finalized.count === 1) return { status: ContactNotificationStatus.FAILED };
+  return getCurrentNotificationStatus(client, id);
+}
+
+async function getCurrentNotificationStatus(
+  client: Pick<PrismaClient, "contactNotificationOutbox">,
+  id: string,
+): Promise<ProcessResult> {
+  const current = await client.contactNotificationOutbox.findUnique({ where: { id }, select: { status: true } });
+  return { status: current?.status ?? "NOT_FOUND" };
 }
 
 export class ContactNotificationError extends Error {
@@ -308,7 +336,9 @@ export async function retryContactNotification(
   confirmPossibleDuplicate: boolean,
   client: OutboxClient = getDb(),
   now = new Date(),
-  processingOptions: Pick<NonNullable<Parameters<typeof processContactNotification>[1]>, "env" | "send"> = {},
+  processingOptions: Pick<NonNullable<Parameters<typeof processContactNotification>[1]>, "env" | "send"> & {
+    confirmConfigurationCorrected?: boolean;
+  } = {},
 ): Promise<ProcessResult> {
   if (!isValidContactMessageId(contactMessageId)) throw new ContactNotificationError("Invalid message ID.", 400);
   const row = await client.contactNotificationOutbox.findUnique({
@@ -328,8 +358,25 @@ export async function retryContactNotification(
       data: { status: ContactNotificationStatus.PENDING, nextAttemptAt: now, lastErrorCode: null, leaseUntil: null, updatedAt: now },
     });
     if (released.count !== 1) throw new ContactNotificationError("Notification state changed. Refresh and try again.", 409);
-  } else if (row.nextAttemptAt > now || row.attemptCount >= TELEGRAM_NOTIFICATION_MAX_ATTEMPTS) {
-    throw new ContactNotificationError("This notification is not eligible for retry yet.", 409);
+  } else {
+    if (row.attemptCount >= TELEGRAM_NOTIFICATION_MAX_ATTEMPTS) {
+      throw new ContactNotificationError("The notification attempt limit has been reached.", 409);
+    }
+    const failureKind = getContactNotificationFailureKind(row.lastErrorCode);
+    if (failureKind === "configuration" || failureKind === "permanent") {
+      if (!processingOptions.confirmConfigurationCorrected) {
+        throw new ContactNotificationError("Check and correct the Telegram configuration, then confirm before retrying.", 409);
+      }
+      const env = processingOptions.env ?? process.env;
+      if (!hasValidCurrentNotificationConfiguration(env)) {
+        throw new ContactNotificationError("Correct the Telegram and site URL configuration before retrying.", 409);
+      }
+    } else if (failureKind !== "transient" && row.status === ContactNotificationStatus.FAILED) {
+      throw new ContactNotificationError("This notification failure is not eligible for automatic retry.", 409);
+    } else if (row.nextAttemptAt > now) {
+      throw new ContactNotificationError("This notification is not eligible for retry yet.", 409);
+    }
   }
-  return processContactNotification(row.id, { client, now, ...processingOptions });
+  const processOptions = { env: processingOptions.env, send: processingOptions.send };
+  return processContactNotification(row.id, { client, now, ...processOptions });
 }
