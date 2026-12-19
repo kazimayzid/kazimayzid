@@ -38,4 +38,19 @@ export type PublishedProjectDetail = {
   publishedAt: string | null;
   cover: ProjectDetailImage | null;
   gallery: ProjectDetailImage[];
+  /** Optional presentation fields for a future approved content source. Not currently persisted. */
+  features?: Array<{ title: string; description: string }>;
+  technicalNotes?: string[];
+  learnings?: string[];
+};
+
+export type ProjectNavigationItem = {
+  title: string;
+  slug: string;
+  image: ProjectDetailImage | null;
+};
+
+export type ProjectNavigation = {
+  previous: ProjectNavigationItem | null;
+  next: ProjectNavigationItem | null;
 };

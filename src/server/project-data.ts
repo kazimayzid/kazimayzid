@@ -2,10 +2,16 @@ import "server-only";
 
 import { MediaProvider, PublishStatus, Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { getDb } from "@/server/db";
-import type { Project, PublishedProjectDetail, PublishedProjectsResult } from "@/lib/projects/types";
+import type { Project, ProjectNavigation, ProjectNavigationItem, PublishedProjectDetail, PublishedProjectsResult } from "@/lib/projects/types";
 
 const pageSize = 12;
 const statuses = new Set<string>(Object.values(PublishStatus));
+const publishedProjectOrder = [
+  { featured: "desc" },
+  { sortOrder: "asc" },
+  { publishedAt: "desc" },
+  { id: "asc" },
+] satisfies Prisma.ProjectOrderByWithRelationInput[];
 
 export type ProjectListQuery = {
   query?: string;
@@ -49,7 +55,7 @@ export async function getPublishedProjectsResult(): Promise<PublishedProjectsRes
         createdAt: true,
         coverMedia: { select: { id: true, provider: true, secureUrl: true, altText: true } },
       },
-      orderBy: [{ featured: "desc" }, { sortOrder: "asc" }, { publishedAt: "desc" }, { id: "asc" }],
+      orderBy: publishedProjectOrder,
     });
 
     const result: Project[] = projects.map((project) => {
@@ -150,6 +156,43 @@ export async function getPublishedProjectBySlug(
         optimized: image.media.provider === MediaProvider.NEON,
       }] : [];
     }),
+  };
+}
+
+/** Adjacent projects follow the exact featured/order/date/id sequence used by the public listing. */
+export async function getPublishedProjectNavigation(
+  slug: string,
+  db?: Pick<PrismaClient, "project">,
+): Promise<ProjectNavigation> {
+  const projects = await (db ?? getDb()).project.findMany({
+    where: { status: PublishStatus.PUBLISHED },
+    select: {
+      title: true,
+      slug: true,
+      coverMedia: { select: { id: true, provider: true, secureUrl: true, altText: true } },
+    },
+    orderBy: publishedProjectOrder,
+  });
+  const currentIndex = projects.findIndex((project) => project.slug === slug);
+  if (currentIndex < 0 || projects.length < 2) return { previous: null, next: null };
+
+  const toNavigationItem = (project: (typeof projects)[number]): ProjectNavigationItem => {
+    const imageUrl = project.coverMedia ? mediaUrl(project.coverMedia, "public") : null;
+    return {
+      title: project.title,
+      slug: project.slug,
+      image: imageUrl ? {
+        src: imageUrl,
+        alt: project.coverMedia?.altText?.trim() || `${project.title} project cover`,
+        optimized: project.coverMedia?.provider === MediaProvider.NEON,
+      } : null,
+    };
+  };
+  const previousIndex = (currentIndex - 1 + projects.length) % projects.length;
+  const nextIndex = (currentIndex + 1) % projects.length;
+  return {
+    previous: toNavigationItem(projects[previousIndex]),
+    next: toNavigationItem(projects[nextIndex]),
   };
 }
 

@@ -30,5 +30,11 @@ export function createProjectMetadata(project: PublishedProjectDetail, siteUrl?:
       ...(canonicalUrl ? { url: canonicalUrl } : {}),
       ...(coverUrl ? { images: [{ url: coverUrl, alt: project.cover?.alt ?? project.title }] } : {}),
     },
+    twitter: {
+      card: coverUrl ? "summary_large_image" : "summary",
+      title,
+      description,
+      ...(coverUrl ? { images: [coverUrl] } : {}),
+    },
   };
 }

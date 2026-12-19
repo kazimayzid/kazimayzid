@@ -10,8 +10,9 @@ import { rejectPublicSignup } from "../src/server/auth-routes";
 import { canRequestInitialPassword, getAdminAuthOrigin, getAllowlistedAdminEmail, getInitialOwnerSetupBlockReason, isInitialOwnerSetupAllowed } from "../src/server/initial-owner";
 import { projectInputSchema, slugifyProjectTitle } from "../src/lib/projects/schema";
 import { createProjectMetadata } from "../src/lib/projects/metadata";
+import { createProjectStructuredData, serializeProjectStructuredData } from "../src/lib/projects/structured-data";
 import type { PublishedProjectDetail } from "../src/lib/projects/types";
-import { getPublishedProjectBySlug } from "../src/server/project-data";
+import { getPublishedProjectBySlug, getPublishedProjectNavigation } from "../src/server/project-data";
 import { MediaProvider, PublishStatus } from "../src/generated/prisma/client";
 import { defaultHeroSettings, heroSettingsUpdateSchema, parseHeroSettingValue, socialLinkInputSchema, socialPlatforms } from "../src/lib/hero-settings/schema";
 import { isPdfFile, isPrivateHeroCvStorageKey } from "../src/server/hero-cv";
@@ -1163,10 +1164,13 @@ test("shared async action feedback is stable, accessible, and reduced-motion awa
 
 test("theme bootstrap is external, pre-interactive, and preserves stored/system theme selection", async () => {
   const layout = await readFile(new URL("../src/app/layout.tsx", import.meta.url), "utf8");
+  const themeScript = await readFile(new URL("../src/components/theme/ThemeScript.tsx", import.meta.url), "utf8");
   const bootstrap = await readFile(new URL("../public/theme-init.js", import.meta.url), "utf8");
   const themeHook = await readFile(new URL("../src/hooks/use-theme.ts", import.meta.url), "utf8");
-  assert.match(layout, /<Script id="portfolio-theme-init" src="\/theme-init\.js" strategy="beforeInteractive"\s*\/>/);
-  assert.equal((layout.match(/portfolio-theme-init/g) ?? []).length, 1);
+  assert.match(layout, /<ThemeScript\s*\/>/);
+  assert.match(themeScript, /<Script id="portfolio-theme-init" src="\/theme-init\.js" strategy="beforeInteractive"\s*\/>/);
+  assert.match(themeScript, /if \(typeof window !== "undefined"\) return null/);
+  assert.equal((themeScript.match(/portfolio-theme-init/g) ?? []).length, 1);
   assert.match(themeHook, /const KEY = "portfolio-theme"/);
 
   function run(stored: string | null, systemDark: boolean, storageThrows = false) {
@@ -1190,6 +1194,31 @@ test("theme bootstrap is external, pre-interactive, and preserves stored/system 
   assert.deepEqual(run(null, true), { dark: true, theme: "dark", colorScheme: "dark" });
   assert.deepEqual(run(null, false), { dark: false, theme: "light", colorScheme: "light" });
   assert.deepEqual(run(null, true, true), { dark: true, theme: "dark", colorScheme: "dark" });
+});
+
+test("portfolio fonts are bundled locally with existing family variables and weights", async () => {
+  const layout = await readFile(new URL("../src/app/layout.tsx", import.meta.url), "utf8");
+  const globalCss = await readFile(new URL("../src/index.css", import.meta.url), "utf8");
+  const fontCss = await readFile(new URL("../src/fonts.css", import.meta.url), "utf8");
+  const adminCss = await readFile(new URL("../src/app/admin/hud.css", import.meta.url), "utf8");
+
+  assert.doesNotMatch(layout, /next\/font\/google/);
+  assert.match(globalCss, /@import "\.\/fonts\.css"/);
+  assert.match(fontCss, /@fontsource-variable\/outfit\/files\/outfit-latin-wght-normal\.woff2/);
+  assert.match(fontCss, /@fontsource-variable\/inter\/files\/inter-latin-wght-normal\.woff2/);
+  assert.equal((fontCss.match(/@font-face/g) ?? []).length, 2);
+  assert.equal((fontCss.match(/font-display:\s*swap/g) ?? []).length, 2);
+  assert.equal((fontCss.match(/font-weight:\s*100 900/g) ?? []).length, 2);
+  assert.match(globalCss, /--font-outfit:\s*"Outfit Variable",/);
+  assert.match(globalCss, /--font-inter-local:\s*"Inter Variable",/);
+  assert.match(globalCss, /--public-font-display:\s*var\(--font-outfit\)/);
+  assert.match(globalCss, /--public-font-body:\s*var\(--font-inter-local\)/);
+  assert.doesNotMatch(globalCss + adminCss, /fonts\.googleapis\.com|fonts\.gstatic\.com/);
+  for (const family of ["orbitron", "rajdhani"]) {
+    for (const weight of [400, 500, 600, 700]) {
+      assert.match(adminCss, new RegExp(`@import "@fontsource/${family}/latin-${weight}\\.css"`));
+    }
+  }
 });
 
 test("async mutation controls use pending feedback and synchronous duplicate guards", async () => {
@@ -1729,9 +1758,70 @@ test("project metadata applies SEO overrides, fallbacks, Open Graph cover, and c
   assert.equal(fallback.openGraph?.images, undefined);
 });
 
+test("published project pager follows listing order, wraps, and omits a single-project loop", async () => {
+  let query: { where: { status: string }; orderBy: unknown } | undefined;
+  const rows = [
+    { title: "First", slug: "first", coverMedia: null },
+    { title: "Second", slug: "second", coverMedia: null },
+    { title: "Third", slug: "third", coverMedia: null },
+  ];
+  const db = {
+    project: { findMany: async (args: { where: { status: string }; orderBy: unknown }) => { query = args; return rows; } },
+  } as unknown as Parameters<typeof getPublishedProjectNavigation>[1];
+  const fromFirst = await getPublishedProjectNavigation("first", db);
+  assert.deepEqual(query?.where, { status: PublishStatus.PUBLISHED });
+  assert.deepEqual(query?.orderBy, [
+    { featured: "desc" },
+    { sortOrder: "asc" },
+    { publishedAt: "desc" },
+    { id: "asc" },
+  ]);
+  assert.equal(fromFirst.previous?.slug, "third");
+  assert.equal(fromFirst.next?.slug, "second");
+  const fromMiddle = await getPublishedProjectNavigation("second", db);
+  assert.equal(fromMiddle.previous?.slug, "first");
+  assert.equal(fromMiddle.next?.slug, "third");
+
+  const singleDb = {
+    project: { findMany: async () => [rows[0]] },
+  } as unknown as Parameters<typeof getPublishedProjectNavigation>[1];
+  assert.deepEqual(await getPublishedProjectNavigation("first", singleDb), { previous: null, next: null });
+});
+
+test("project JSON-LD uses supported saved data and escapes script-sensitive content", () => {
+  const project: PublishedProjectDetail = {
+    id: "project-1",
+    slug: "source-project",
+    title: "A <script> project",
+    category: "Web application",
+    shortDescription: "Description & details",
+    fullDescription: null,
+    tags: ["TypeScript", "Next.js", "Made-up language"],
+    liveUrl: null,
+    repositoryUrl: "https://github.com/example/project",
+    seoTitle: null,
+    seoDescription: null,
+    publishedAt: "2026-12-01T00:00:00.000Z",
+    cover: { src: "/api/projects/media/cover", alt: "Cover", optimized: true },
+    gallery: [],
+  };
+  const data = createProjectStructuredData(project, new URL("https://portfolio.example/"));
+  assert.equal(data["@type"], "SoftwareSourceCode");
+  assert.deepEqual(data.programmingLanguage, ["TypeScript"]);
+  assert.equal(data.codeRepository, "https://github.com/example/project");
+  assert.equal(data.datePublished, project.publishedAt);
+  const serialized = serializeProjectStructuredData(data);
+  assert.ok(serialized.includes("\\u003cscript\\u003e"));
+  assert.ok(serialized.includes("\\u0026"));
+  assert.equal(serialized.includes("<script>"), false);
+});
+
 test("project detail route and Admin SEO form preserve published-only and existing save flow", async () => {
-  const [page, form, management, mediaRoute] = await Promise.all([
+  const [page, hero, actions, stack, form, management, mediaRoute] = await Promise.all([
     readFile(new URL("../src/app/projects/[slug]/page.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/projects/details/ProjectHero.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/projects/details/ProjectActions.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/projects/details/TechStack.tsx", import.meta.url), "utf8"),
     readFile(new URL("../src/components/admin/projects/ProjectForm.tsx", import.meta.url), "utf8"),
     readFile(new URL("../src/server/project-management.ts", import.meta.url), "utf8"),
     readFile(new URL("../src/app/api/projects/media/[id]/route.ts", import.meta.url), "utf8"),
@@ -1739,10 +1829,12 @@ test("project detail route and Admin SEO form preserve published-only and existi
   assert.match(page, /generateMetadata/);
   assert.match(page, /if \(!project\) notFound\(\)/);
   assert.match(page, /fullDescription\?\.trim\(\) \|\| project\.shortDescription/);
-  assert.match(page, /project\.liveUrl/);
-  assert.match(page, /project\.repositoryUrl/);
-  assert.match(page, /project\.gallery\.length > 0/);
-  assert.match(page, /project\.tags\.length > 0/);
+  assert.match(page, /<ProjectGallery title=\{project\.title\} images=\{images\}/);
+  assert.match(hero, /project\.tags\.length > 0/);
+  assert.match(actions, /safeProjectExternalUrl\(liveUrl\)/);
+  assert.match(actions, /safeProjectExternalUrl\(repositoryUrl\)/);
+  assert.match(actions, /if \(!safeLiveUrl && !safeRepositoryUrl\) return null/);
+  assert.match(stack, /if \(!tags\.length\) return null/);
   assert.match(form, /project\?\.seoTitle/);
   assert.match(form, /project\?\.seoDescription/);
   assert.match(form, /seoTitle,/);
@@ -1750,6 +1842,38 @@ test("project detail route and Admin SEO form preserve published-only and existi
   assert.match(management, /seoTitle: input\.seoTitle/);
   assert.match(management, /seoDescription: input\.seoDescription/);
   assert.match(mediaRoute, /getPublicProjectImage\(id\)/);
+});
+
+test("project details components provide dialog keyboard support and responsive sidebar ordering", async () => {
+  const [gallery, lightbox, sidebar, pager, route, css, error, notFound] = await Promise.all([
+    readFile(new URL("../src/components/projects/details/ProjectGallery.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/projects/details/Lightbox.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/projects/details/InfoSidebar.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/projects/details/ProjectPager.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/app/projects/[slug]/page.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/projects/ProjectDetails.module.css", import.meta.url), "utf8"),
+    readFile(new URL("../src/app/projects/[slug]/error.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/app/projects/[slug]/not-found.tsx", import.meta.url), "utf8"),
+  ]);
+  assert.match(gallery, /aria-pressed=\{index === activeIndex\}/);
+  assert.match(gallery, /setIsOpen\(true\)/);
+  assert.match(lightbox, /showModal\(\)/);
+  assert.match(lightbox, /ArrowLeft/);
+  assert.match(lightbox, /ArrowRight/);
+  assert.match(lightbox, /Escape/);
+  assert.match(lightbox, /event\.key === "Tab"/);
+  assert.match(lightbox, /restoreTarget\.focus\(\)/);
+  assert.match(sidebar, /<aside/);
+  assert.doesNotMatch(sidebar, /PUBLISHED|In Progress|Role/);
+  assert.match(pager, /rel="prev"/);
+  assert.match(pager, /rel="next"/);
+  assert.match(route, /export const dynamic = "force-dynamic"/);
+  assert.match(route, /serializeProjectStructuredData/);
+  assert.match(css, /grid-column: 1; grid-row: 1/);
+  assert.match(css, /\.infoSidebar \{ position: sticky/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(error, /onClick=\{reset\}/);
+  assert.match(notFound, /This project is unavailable/);
 });
 
 test("project listing adds a separate details link without wrapping external actions", async () => {

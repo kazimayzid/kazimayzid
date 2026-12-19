@@ -1,5 +1,4 @@
 import { cache } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -8,11 +7,20 @@ import Footer from "@/components/footer/footer";
 import PublicHudBackground from "@/components/background/PublicHudBackground";
 import PublicLenisRoot from "@/components/scroll/PublicLenisRoot";
 import PublicScrollProgress from "@/components/scroll/PublicScrollProgress";
-import type { ProjectDetailImage } from "@/lib/projects/types";
+import FeatureGrid from "@/components/projects/details/FeatureGrid";
+import InfoSidebar from "@/components/projects/details/InfoSidebar";
+import ProjectGallery from "@/components/projects/details/ProjectGallery";
+import ProjectHero from "@/components/projects/details/ProjectHero";
+import ProjectPager from "@/components/projects/details/ProjectPager";
+import ProjectSection from "@/components/projects/details/ProjectSection";
+import TechStack from "@/components/projects/details/TechStack";
 import { createProjectMetadata } from "@/lib/projects/metadata";
+import { createProjectStructuredData, serializeProjectStructuredData } from "@/lib/projects/structured-data";
 import { getPublicSiteUrl } from "@/lib/site-url";
-import { getPublishedProjectBySlug } from "@/server/project-data";
+import { getPublishedProjectBySlug, getPublishedProjectNavigation } from "@/server/project-data";
 import styles from "@/components/projects/ProjectDetails.module.css";
+
+export const dynamic = "force-dynamic";
 
 const loadPublishedProject = cache((slug: string) => getPublishedProjectBySlug(slug));
 
@@ -25,48 +33,18 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   return createProjectMetadata(project, getPublicSiteUrl());
 }
 
-function safeExternalUrl(value: string | null): string | null {
-  if (!value) return null;
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : null;
-  } catch {
-    return null;
-  }
-}
-
-function ProjectImage({ image, title, cover = false }: { image: ProjectDetailImage; title: string; cover?: boolean }) {
-  if (image.optimized) {
-    return <Image
-      src={image.src}
-      alt={image.alt || title}
-      fill
-      preload={cover}
-      loading={cover ? undefined : "lazy"}
-      sizes={cover ? "(max-width: 767px) 100vw, 88vw" : "(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 33vw"}
-      className={styles.image}
-    />;
-  }
-  // CMS-managed external image hosts cannot be statically enumerated as Next Image remote patterns.
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img
-    src={image.src}
-    alt={image.alt || title}
-    loading={cover ? "eager" : "lazy"}
-    fetchPriority={cover ? "high" : "auto"}
-    decoding="async"
-    className={styles.image}
-  />;
-}
-
 export default async function ProjectDetailsPage({ params }: PageProps) {
   const { slug } = await params;
-  const project = await loadPublishedProject(slug);
+  const [project, navigation] = await Promise.all([
+    loadPublishedProject(slug),
+    getPublishedProjectNavigation(slug),
+  ]);
   if (!project) notFound();
 
-  const liveUrl = safeExternalUrl(project.liveUrl);
-  const repositoryUrl = safeExternalUrl(project.repositoryUrl);
+  const images = [...(project.cover ? [project.cover] : []), ...project.gallery];
   const overview = project.fullDescription?.trim() || project.shortDescription;
+  const siteUrl = getPublicSiteUrl();
+  const structuredData = createProjectStructuredData(project, siteUrl);
 
   return (
     <PublicLenisRoot>
@@ -76,60 +54,38 @@ export default async function ProjectDetailsPage({ params }: PageProps) {
         <div className={`portfolio-content ${styles.content}`}>
           <Navbar />
           <article className={styles.article}>
-            <nav className={styles.breadcrumb} aria-label="Breadcrumb">
+            <nav className={styles.breadcrumb} aria-label="Project navigation">
               <Link href="/projects">← Back to Projects</Link>
             </nav>
 
-            <header className={styles.hero}>
-              <div className={styles.heroCopy}>
-                <p className={styles.category}>{project.category}</p>
-                <h1 className={styles.title}>{project.title}</h1>
-                {project.shortDescription && <p className={styles.summary}>{project.shortDescription}</p>}
-                {(liveUrl || repositoryUrl) && <div className={styles.actions}>
-                  {liveUrl && <a href={liveUrl} target="_blank" rel="noopener noreferrer" aria-label={`Open ${project.title} live demo in a new tab`} className={styles.action}>Live demo <span aria-hidden="true">↗</span></a>}
-                  {repositoryUrl && <a href={repositoryUrl} target="_blank" rel="noopener noreferrer" aria-label={`Open ${project.title} source repository in a new tab`} className={styles.action}>GitHub <span aria-hidden="true">↗</span></a>}
-                </div>}
-              </div>
-              {project.cover && <figure className={`${styles.cover} ${styles.mediaFrame}`}>
-                <ProjectImage image={project.cover} title={project.title} cover />
-                <figcaption className={styles.visuallyHidden}>{project.cover.alt}</figcaption>
-              </figure>}
-            </header>
+            <ProjectHero project={project} />
+            <ProjectGallery title={project.title} images={images} />
 
             <div className={styles.bodyGrid}>
-              <section className={styles.overview} aria-labelledby="project-overview">
-                <p className={styles.sectionKicker}>The project</p>
-                <h2 id="project-overview">Overview</h2>
-                <p className={styles.description}>{overview}</p>
-              </section>
-              {project.tags.length > 0 && <section className={styles.technologies} aria-labelledby="project-technologies">
-                <p className={styles.sectionKicker}>Tools & technologies</p>
-                <h2 id="project-technologies">Built with</h2>
-                <ul className={styles.tags}>{project.tags.map((tag) => <li key={tag}>{tag}</li>)}</ul>
-              </section>}
+              <InfoSidebar project={project} />
+              <div className={styles.caseStudyMain}>
+                {overview && <ProjectSection id="project-overview" eyebrow="The project" title="Overview">
+                  <p className={styles.description}>{overview}</p>
+                </ProjectSection>}
+                <FeatureGrid features={project.features} />
+                <TechStack tags={project.tags} />
+                {!!project.technicalNotes?.length && <ProjectSection id="project-technical-notes" eyebrow="Implementation" title="Technical notes">
+                  <ul className={styles.textList}>{project.technicalNotes.map((note, index) => <li key={`${index}-${note}`}>{note}</li>)}</ul>
+                </ProjectSection>}
+                {!!project.learnings?.length && <ProjectSection id="project-learnings" eyebrow="Reflection" title="What I learned">
+                  <ul className={styles.textList}>{project.learnings.map((lesson, index) => <li key={`${index}-${lesson}`}>{lesson}</li>)}</ul>
+                </ProjectSection>}
+              </div>
             </div>
 
-            {project.gallery.length > 0 && <section className={styles.showcase} aria-labelledby="project-showcase">
-              <div className={styles.showcaseHeading}>
-                <p className={styles.sectionKicker}>Visual showcase</p>
-                <h2 id="project-showcase">Inside the project</h2>
-                <p>Open any image to view it at full size.</p>
-              </div>
-              <ul className={styles.gallery}>
-                {project.gallery.map((image, index) => <li key={`${image.src}-${index}`}>
-                  <a className={`${styles.galleryLink} ${styles.mediaFrame}`} href={image.src} target="_blank" rel="noopener noreferrer" aria-label={`Open image ${index + 1}: ${image.alt} in a new tab`}>
-                    <ProjectImage image={image} title={`${project.title} image ${index + 1}`} />
-                  </a>
-                </li>)}
-              </ul>
-            </section>}
-
+            <ProjectPager navigation={navigation} />
             <footer className={styles.pageFooter}>
               <Link href="/projects" className={styles.backButton}>← Explore all projects</Link>
             </footer>
           </article>
           <Footer />
         </div>
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeProjectStructuredData(structuredData) }} />
       </main>
     </PublicLenisRoot>
   );

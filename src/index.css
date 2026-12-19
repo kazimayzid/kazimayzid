@@ -1,7 +1,13 @@
 @import "tailwindcss";
+@import "./fonts.css";
 @import "lenis/dist/lenis.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --font-outfit: "Outfit Variable", "Segoe UI", system-ui, sans-serif;
+  --font-inter-local: "Inter Variable", Arial, "Noto Sans Bengali", sans-serif;
+}
 
 @theme {
   --font-poppins: var(--font-outfit), 'Segoe UI', system-ui, sans-serif;
