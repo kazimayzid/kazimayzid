@@ -20,6 +20,8 @@ import { getPublicAboutContent, saveAboutContent } from "../src/server/about-con
 import { buildEmailUrl, buildTelephoneUrl, buildWhatsAppUrl, getPublicTelegramUrl, publicContactConfig } from "../src/data/public-contact";
 import { contactSubmissionSchema } from "../src/lib/contact/schema";
 import { createContactMessageHandlers } from "../src/server/contact-message-api";
+import { createContactNotificationHandlers } from "../src/server/contact-notification-api";
+import { processContactNotification, resolveTelegramConfiguration, retryContactNotification, sendTelegramMessage } from "../src/server/telegram-notifications";
 import {
   ContactMessageError,
   deleteContactMessage,
@@ -52,6 +54,7 @@ function makeContactRequest(
       host: "portfolio.example",
       "sec-fetch-site": "same-origin",
       "content-type": "application/json",
+      "idempotency-key": "contact-submit-123456789abcdef",
       ...headers,
     },
     body: method === "GET" ? undefined : typeof body === "string" ? body : JSON.stringify(body),
@@ -112,7 +115,7 @@ test("contact submission schema normalizes valid fields and rejects invalid fiel
 });
 
 test("contact API accepts only same-origin JSON POST requests and enforces request size", async () => {
-  const submit = async () => ({ status: "created" as const });
+  const submit = async () => ({ status: "created" as const, contactMessageId: "message-1", notificationId: "outbox-1" });
   const nonPost = await handleContactPost(makeContactRequest({}, {}, "GET"), { isSameOrigin: () => true, submit });
   assert.equal(nonPost.status, 405);
 
@@ -142,7 +145,7 @@ test("contact API handles honeypot and validation failures without saving", asyn
   let submitCalls = 0;
   const dependencies = {
     isSameOrigin: () => true,
-    submit: async () => { submitCalls += 1; return { status: "created" as const }; },
+    submit: async () => { submitCalls += 1; return { status: "created" as const, contactMessageId: "message-1", notificationId: "outbox-1" }; },
   };
 
   const honey = await handleContactPost(makeContactRequest({ ...validContactSubmission, website: "filled by a bot" }), dependencies);
@@ -153,6 +156,24 @@ test("contact API handles honeypot and validation failures without saving", asyn
   assert.equal(invalid.status, 400);
   assert.deepEqual((await invalid.json()).fieldErrors, { email: "Enter a valid email address." });
   assert.equal(submitCalls, 0);
+});
+
+test("contact API validates and forwards an optional request idempotency key", async () => {
+  let receivedKey: string | undefined;
+  const response = await handleContactPost(makeContactRequest(validContactSubmission), {
+    isSameOrigin: () => true,
+    submit: async (_input, key) => {
+      receivedKey = key;
+      return { status: "created", contactMessageId: "message-1", notificationId: "outbox-1" };
+    },
+  });
+  assert.equal(response.status, 201);
+  assert.equal(receivedKey, "contact-submit-123456789abcdef");
+  const invalidKey = await handleContactPost(makeContactRequest(validContactSubmission, { "idempotency-key": "bad" }), {
+    isSameOrigin: () => true,
+    submit: async () => { throw new Error("invalid keys must be rejected before persistence"); },
+  });
+  assert.equal(invalidKey.status, 400);
 });
 
 test("contact API reports persistence and rate-limit results without false success or internal errors", async () => {
@@ -173,7 +194,7 @@ test("contact API reports persistence and rate-limit results without false succe
     isSameOrigin: () => true,
     submit: async (input) => {
       assert.equal(input.email, "visitor@example.com");
-      return { status: "created" };
+      return { status: "created", contactMessageId: "message-1", notificationId: "outbox-1" };
     },
   });
   assert.equal(persisted.status, 201);
@@ -221,12 +242,13 @@ test("contact persistence failure logs only safe development diagnostics and kee
   }
 });
 
-test("contact persistence applies an atomic shared per-email submission limit and relies on database defaults", async () => {
+test("contact persistence atomically creates the message and one notification outbox row under the existing rate limit", async () => {
   const parsed = contactSubmissionSchema.parse(validContactSubmission);
   const fixedNow = new Date("2026-12-14T00:00:00.000Z");
   let recentCount = 0;
   let createdData: unknown;
   let createCalls = 0;
+  let outboxCreateCalls = 0;
   let querySql = "";
   let queryValues: unknown[] = [];
   let countWhere: unknown;
@@ -240,7 +262,10 @@ test("contact persistence applies an atomic shared per-email submission limit an
     },
     contactMessage: {
       count: async (args: { where: unknown }) => { steps.push("count"); countWhere = args.where; return recentCount; },
-      create: async (args: { data: unknown }) => { steps.push("create"); createCalls += 1; createdData = args.data; return {}; },
+      create: async (args: { data: unknown }) => { steps.push("create"); createCalls += 1; createdData = args.data; return { id: "message-1" }; },
+    },
+    contactNotificationOutbox: {
+      create: async (args: { data: unknown }) => { steps.push("outbox"); outboxCreateCalls += 1; assert.deepEqual(args.data, { contactMessageId: "message-1" }); return { id: "outbox-1" }; },
     },
   };
   const client = {
@@ -248,12 +273,12 @@ test("contact persistence applies an atomic shared per-email submission limit an
   } as unknown as Pick<PrismaClient, "$transaction">;
 
   const result = await submitContactMessage(parsed, client, fixedNow);
-  assert.deepEqual(result, { status: "created" });
+  assert.deepEqual(result, { status: "created", contactMessageId: "message-1", notificationId: "outbox-1" });
   assert.match(querySql, /WITH lock_acquired AS MATERIALIZED/);
   assert.match(querySql, /pg_advisory_xact_lock\(hashtextextended\(\?, 0\)\)/);
   assert.match(querySql, /SELECT 1::integer AS acquired/);
   assert.deepEqual(queryValues, [parsed.email]);
-  assert.deepEqual(steps, ["lock", "count", "create"]);
+  assert.deepEqual(steps, ["lock", "count", "create", "outbox"]);
   assert.deepEqual(countWhere, {
     email: "visitor@example.com",
     createdAt: { gte: new Date(fixedNow.getTime() - CONTACT_SUBMISSION_WINDOW_MS) },
@@ -265,6 +290,7 @@ test("contact persistence applies an atomic shared per-email submission limit an
     message: "I would like to discuss a role on my product team.",
   });
   assert.equal(createCalls, 1);
+  assert.equal(outboxCreateCalls, 1);
   assert.equal("status" in (createdData as Record<string, unknown>), false);
   const schema = await readFile(new URL("../prisma/schema.prisma", import.meta.url), "utf8");
   assert.match(schema, /status\s+ContactMessageStatus\s+@default\(NEW\)/);
@@ -273,17 +299,56 @@ test("contact persistence applies an atomic shared per-email submission limit an
   recentCount = CONTACT_SUBMISSION_LIMIT;
   createdData = undefined;
   createCalls = 0;
+  outboxCreateCalls = 0;
   steps.length = 0;
   assert.deepEqual(await submitContactMessage(parsed, client, fixedNow), { status: "rate-limited" });
   assert.equal(createdData, undefined);
   assert.equal(createCalls, 0);
+  assert.equal(outboxCreateCalls, 0);
   assert.deepEqual(steps, ["lock", "count"]);
+});
+
+test("contact request idempotency reuses one message/outbox and rejects reuse with different content", async () => {
+  const parsed = contactSubmissionSchema.parse(validContactSubmission);
+  const idempotencyKey = "contact-submit-123456789abcdef";
+  const values: string[] = [];
+  let findArgs: unknown;
+  let createCalls = 0;
+  const existing = {
+    id: "existing-message",
+    name: parsed.name,
+    email: parsed.email,
+    inquiryType: parsed.inquiryType,
+    message: parsed.message,
+    notifications: [{ id: "existing-outbox" }],
+  };
+  const transaction = {
+    $queryRaw: async (query: { sql: string; values: unknown[] }) => { values.push(query.sql); return [{ acquired: 1 }]; },
+    contactMessage: {
+      findUnique: async (args: unknown) => { findArgs = args; return existing; },
+      count: async () => { throw new Error("duplicate request must bypass new-submission rate count"); },
+      create: async () => { createCalls += 1; return { id: "new-message" }; },
+    },
+    contactNotificationOutbox: { create: async () => { throw new Error("duplicate must reuse its outbox"); } },
+  };
+  const client = { $transaction: async <T>(callback: (tx: typeof transaction) => Promise<T>) => callback(transaction) } as unknown as PrismaClient;
+  assert.deepEqual(await submitContactMessage(parsed, client, new Date("2026-12-16T00:00:00Z"), idempotencyKey), {
+    status: "created", contactMessageId: "existing-message", notificationId: "existing-outbox",
+  });
+  assert.equal(values.length, 2);
+  assert.match(values[1] ?? "", /hashtextextended\(\?, 0\)/);
+  assert.deepEqual((findArgs as { where: unknown }).where, { submissionKey: idempotencyKey });
+  assert.equal(createCalls, 0);
+
+  existing.message = "Different content under the same idempotency key.";
+  const conflict = await submitContactMessage(parsed, client, new Date("2026-12-16T00:00:00Z"), idempotencyKey);
+  assert.deepEqual(conflict, { status: "idempotency-conflict" });
 });
 
 test("contact persistence reports safe failure stages without exposing the original error", async () => {
   const parsed = contactSubmissionSchema.parse(validContactSubmission);
   const sensitiveMessage = "private email visitor@example.com and message content";
-  const makeClient = (failureStage: "transaction" | "advisory_lock" | "count_query" | "create_query") => {
+  const makeClient = (failureStage: "transaction" | "advisory_lock" | "count_query" | "create_query" | "outbox_create") => {
     const transaction = {
       $queryRaw: async () => {
         if (failureStage === "advisory_lock") throw Object.assign(new Error(sensitiveMessage), { code: "42501" });
@@ -296,7 +361,13 @@ test("contact persistence reports safe failure stages without exposing the origi
         },
         create: async () => {
           if (failureStage === "create_query") throw Object.assign(new Error(sensitiveMessage), { code: "23502" });
-          return {};
+          return { id: "message-1" };
+        },
+      },
+      contactNotificationOutbox: {
+        create: async () => {
+          if (failureStage === "outbox_create") throw Object.assign(new Error(sensitiveMessage), { code: "23502" });
+          return { id: "outbox-1" };
         },
       },
     };
@@ -308,7 +379,7 @@ test("contact persistence reports safe failure stages without exposing the origi
     } as unknown as Pick<PrismaClient, "$transaction">;
   };
 
-  for (const stage of ["transaction", "advisory_lock", "count_query", "create_query"] as const) {
+  for (const stage of ["transaction", "advisory_lock", "count_query", "create_query", "outbox_create"] as const) {
     await assert.rejects(
       submitContactMessage(parsed, makeClient(stage)),
       (error: unknown) => error instanceof ContactPersistenceFailure
@@ -317,6 +388,302 @@ test("contact persistence reports safe failure stages without exposing the origi
         && !error.message.includes("message content"),
     );
   }
+});
+
+test("contact message and notification outbox both roll back when the outbox insert fails", async () => {
+  const committed: string[] = [];
+  const transaction = {
+    $queryRaw: async () => [],
+    contactMessage: {
+      count: async () => 0,
+      create: async () => { committed.push("staged-message"); return { id: "message-rollback" }; },
+    },
+    contactNotificationOutbox: {
+      create: async () => { throw new Error("synthetic outbox failure"); },
+    },
+  };
+  const client = {
+    $transaction: async <T>(callback: (tx: typeof transaction) => Promise<T>) => {
+      const staged: string[] = [];
+      const tx = {
+        ...transaction,
+        contactMessage: {
+          ...transaction.contactMessage,
+          create: async () => { staged.push("message"); return { id: "message-rollback" }; },
+        },
+      };
+      const result = await callback(tx);
+      committed.push(...staged);
+      return result;
+    },
+  } as unknown as PrismaClient;
+  await assert.rejects(submitContactMessage(contactSubmissionSchema.parse(validContactSubmission), client), (error: unknown) =>
+    error instanceof ContactPersistenceFailure && error.stage === "outbox_create");
+  assert.deepEqual(committed, []);
+});
+
+const telegramTestEnv = {
+  DATABASE_URL: "postgresql://user:secret@ep-test-pooler.region.aws.neon.tech/db?sslmode=require",
+  TELEGRAM_BOT_TOKEN: "123456:abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMN",
+  TELEGRAM_CHAT_ID: "123456789",
+  NEXT_PUBLIC_SITE_URL: "https://portfolio.example",
+};
+
+function telegramResponse(status: number, body: unknown) {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+test("Telegram configuration treats missing and partial values safely", () => {
+  assert.deepEqual(resolveTelegramConfiguration({}), { kind: "missing" });
+  assert.deepEqual(resolveTelegramConfiguration({ TELEGRAM_BOT_TOKEN: telegramTestEnv.TELEGRAM_BOT_TOKEN }), { kind: "incomplete" });
+  assert.deepEqual(resolveTelegramConfiguration({ ...telegramTestEnv, TELEGRAM_CHAT_ID: "@public-channel" }), { kind: "incomplete" });
+  assert.deepEqual(resolveTelegramConfiguration(telegramTestEnv), {
+    kind: "ready", token: telegramTestEnv.TELEGRAM_BOT_TOKEN, chatId: telegramTestEnv.TELEGRAM_CHAT_ID,
+  });
+  assert.equal(parseServerEnv({ ...telegramTestEnv }).TELEGRAM_CHAT_ID, telegramTestEnv.TELEGRAM_CHAT_ID);
+});
+
+test("Telegram client posts plain text, returns message ID, and handles provider failure classes safely", async () => {
+  let requestUrl = "";
+  let requestInit: RequestInit | undefined;
+  const sent = await sendTelegramMessage(telegramTestEnv.TELEGRAM_BOT_TOKEN, telegramTestEnv.TELEGRAM_CHAT_ID, "New contact", {
+    fetchImpl: async (input, init) => {
+      requestUrl = String(input);
+      requestInit = init;
+      return telegramResponse(200, { ok: true, result: { message_id: 773 } });
+    },
+  });
+  assert.deepEqual(sent, { kind: "accepted", messageId: 773 });
+  assert.match(requestUrl, /https:\/\/api\.telegram\.org\/bot.+\/sendMessage/);
+  assert.equal(requestInit?.method, "POST");
+  assert.deepEqual(JSON.parse(String(requestInit?.body)), { chat_id: telegramTestEnv.TELEGRAM_CHAT_ID, text: "New contact" });
+  assert.doesNotMatch(String(requestInit?.body), /parse_mode/);
+
+  const unauthorized = await sendTelegramMessage("secret-token", "987", "text", { fetchImpl: async () => telegramResponse(401, { ok: false, error_code: 401, description: "secret details" }) });
+  assert.deepEqual(unauthorized, { kind: "failed", code: "TELEGRAM_UNAUTHORIZED", retryable: false });
+  const badChat = await sendTelegramMessage("secret-token", "987", "text", { fetchImpl: async () => telegramResponse(400, { ok: false, error_code: 400, description: "chat not found" }) });
+  assert.deepEqual(badChat, { kind: "failed", code: "TELEGRAM_BAD_REQUEST", retryable: false });
+  const limited = await sendTelegramMessage("secret-token", "987", "text", { fetchImpl: async () => telegramResponse(429, { ok: false, error_code: 429, parameters: { retry_after: 9 } }) });
+  assert.deepEqual(limited, { kind: "failed", code: "TELEGRAM_RATE_LIMITED", retryable: true, retryAfterSeconds: 9 });
+  const unavailable = await sendTelegramMessage("secret-token", "987", "text", { fetchImpl: async () => telegramResponse(503, { ok: false, error_code: 503 }) });
+  assert.deepEqual(unavailable, { kind: "failed", code: "TELEGRAM_PROVIDER_UNAVAILABLE", retryable: true });
+  const malformed = await sendTelegramMessage("secret-token", "987", "text", { fetchImpl: async () => new Response("not-json", { status: 200 }) });
+  assert.deepEqual(malformed, { kind: "unknown", code: "TELEGRAM_RESPONSE_UNCONFIRMED" });
+  const timeout = await sendTelegramMessage("secret-token", "987", "text", {
+    timeoutMs: 1,
+    fetchImpl: async (_input, init) => new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(new Error("secret URL and token")), { once: true });
+    }),
+  });
+  assert.deepEqual(timeout, { kind: "unknown", code: "TELEGRAM_NETWORK_OUTCOME_UNKNOWN" });
+});
+
+function makeNotificationClient(initialStatus = "PENDING", initialAttempts = 0) {
+  const row = {
+    id: "outbox-1",
+    eventType: "OWNER_NEW_CONTACT",
+    status: initialStatus,
+    attemptCount: initialAttempts,
+    nextAttemptAt: new Date("2026-12-16T00:00:00.000Z"),
+    lastAttemptAt: null as Date | null,
+    leaseUntil: null as Date | null,
+    acceptedAt: null as Date | null,
+    telegramMessageId: null as number | null,
+    lastErrorCode: null as string | null,
+    contactMessage: {
+      name: "Visitor <unsafe>",
+      email: "visitor@example.com",
+      inquiryType: "JOB_OPPORTUNITY",
+      message: `<hello>${"a".repeat(600)}`,
+      createdAt: new Date("2026-12-16T00:00:00.000Z"),
+    },
+  };
+  let claimCount = 0;
+  const updateMany = async (args: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+    if (args.where.leaseUntil) {
+      const leaseLimit = (args.where.leaseUntil as { lte?: Date }).lte;
+      if (row.status === "PROCESSING" && leaseLimit && row.leaseUntil && row.leaseUntil <= leaseLimit) {
+        Object.assign(row, args.data);
+        return { count: 1 };
+      }
+      return { count: 0 };
+    }
+    if (args.data.status === "PROCESSING") {
+      if (row.status !== "PENDING" && row.status !== "FAILED") return { count: 0 };
+      claimCount += 1;
+      row.status = "PROCESSING";
+      row.attemptCount += 1;
+      row.lastAttemptAt = args.data.lastAttemptAt as Date;
+      row.leaseUntil = args.data.leaseUntil as Date;
+      return { count: 1 };
+    }
+    if (args.where.status === "OUTCOME_UNKNOWN" && args.data.status === "PENDING") {
+      if (row.status !== "OUTCOME_UNKNOWN") return { count: 0 };
+    } else if (args.where.status === "PROCESSING" && row.status !== "PROCESSING") return { count: 0 };
+    Object.assign(row, args.data);
+    if (typeof args.data.attemptCount === "object" && args.data.attemptCount && "increment" in args.data.attemptCount) {
+      row.attemptCount += Number((args.data.attemptCount as { increment: number }).increment) - row.attemptCount;
+    }
+    return { count: 1 };
+  };
+  const client = {
+    contactNotificationOutbox: {
+      updateMany,
+      findUnique: async () => row,
+    },
+    $transaction: async <T>(callback: (transaction: { contactNotificationOutbox: { updateMany: typeof updateMany; findUnique: (args?: unknown) => Promise<typeof row> } }) => Promise<T>) => callback({
+      contactNotificationOutbox: { updateMany, findUnique: async () => row },
+    }),
+  } as unknown as PrismaClient;
+  return { client, row, getClaimCount: () => claimCount };
+}
+
+test("notification processing atomically claims, sends after the claim transaction, and persists Telegram acceptance", async () => {
+  const fixedNow = new Date("2026-12-16T00:01:00.000Z");
+  const fixture = makeNotificationClient();
+  const events: string[] = [];
+  const result = await processContactNotification("outbox-1", {
+    client: fixture.client,
+    env: telegramTestEnv,
+    now: fixedNow,
+    send: async (_token, _chatId, text) => {
+      events.push("send");
+      assert.match(text, /Open Admin Inbox:\nhttps:\/\/portfolio\.example\/admin\/messages/);
+      assert.match(text, /Visitor <unsafe>/);
+      assert.ok(text.length < 4096);
+      assert.ok(text.length < 1000);
+      return { kind: "accepted", messageId: 891 };
+    },
+  });
+  assert.deepEqual(result, { status: "SENT" });
+  assert.deepEqual(events, ["send"]);
+  assert.equal(fixture.row.status, "SENT");
+  assert.equal(fixture.row.telegramMessageId, 891);
+  assert.equal(fixture.row.acceptedAt, fixedNow);
+  assert.equal(fixture.row.leaseUntil, null);
+  assert.equal(fixture.getClaimCount(), 1);
+});
+
+test("concurrent workers cannot both claim and send the same notification", async () => {
+  const fixedNow = new Date("2026-12-16T00:01:00.000Z");
+  const fixture = makeNotificationClient();
+  let sends = 0;
+  const options = {
+    client: fixture.client,
+    env: telegramTestEnv,
+    now: fixedNow,
+    send: async () => { sends += 1; return { kind: "accepted" as const, messageId: 900 }; },
+  };
+  await Promise.all([
+    processContactNotification("outbox-1", options),
+    processContactNotification("outbox-1", options),
+  ]);
+  assert.equal(sends, 1);
+  assert.equal(fixture.getClaimCount(), 1);
+  assert.equal(fixture.row.status, "SENT");
+});
+
+test("missing Telegram configuration keeps the outbox durable and marks a safe failure code", async () => {
+  const fixture = makeNotificationClient();
+  const result = await processContactNotification("outbox-1", {
+    client: fixture.client,
+    env: { ...telegramTestEnv, TELEGRAM_BOT_TOKEN: "", TELEGRAM_CHAT_ID: "" },
+    send: async () => { throw new Error("should not call Telegram without configuration"); },
+  });
+  assert.deepEqual(result, { status: "FAILED" });
+  assert.equal(fixture.row.lastErrorCode, "TELEGRAM_CONFIGURATION_MISSING");
+  assert.equal(fixture.getClaimCount(), 0);
+});
+
+test("retryable Telegram failures store bounded retry timing and do not resend before due time", async () => {
+  const fixedNow = new Date("2026-12-16T00:01:00.000Z");
+  const fixture = makeNotificationClient();
+  const failed = await processContactNotification("outbox-1", {
+    client: fixture.client,
+    env: telegramTestEnv,
+    now: fixedNow,
+    send: async () => ({ kind: "failed", code: "TELEGRAM_RATE_LIMITED", retryable: true, retryAfterSeconds: 7 }),
+  });
+  assert.deepEqual(failed, { status: "FAILED" });
+  assert.equal(fixture.row.lastErrorCode, "TELEGRAM_RATE_LIMITED");
+  assert.equal(fixture.row.nextAttemptAt.getTime(), fixedNow.getTime() + 7_000);
+  await assert.rejects(retryContactNotification("message-1", false, fixture.client, fixedNow, { env: telegramTestEnv }), /not eligible for retry yet/);
+});
+
+test("ambiguous Telegram outcomes require explicit retry confirmation and never auto-resend stale leases", async () => {
+  const fixedNow = new Date("2026-12-16T00:01:00.000Z");
+  const unknown = makeNotificationClient("OUTCOME_UNKNOWN", 1);
+  await assert.rejects(retryContactNotification("message-1", false, unknown.client, fixedNow, { env: telegramTestEnv }), /Confirm that a duplicate notification may be sent/);
+  assert.equal(unknown.getClaimCount(), 0);
+  const confirmed = await retryContactNotification("message-1", true, unknown.client, fixedNow, {
+    env: telegramTestEnv,
+    send: async () => ({ kind: "accepted", messageId: 892 }),
+  });
+  assert.deepEqual(confirmed, { status: "SENT" });
+
+  const stale = makeNotificationClient("PROCESSING", 1);
+  // Model a lease that expired before the processing attempt recovered.
+  stale.row.leaseUntil = new Date(fixedNow.getTime() - 1);
+  const staleResult = await processContactNotification("outbox-1", {
+    client: stale.client,
+    env: telegramTestEnv,
+    now: fixedNow,
+    send: async () => { throw new Error("must not send an unknown attempt"); },
+  });
+  assert.deepEqual(staleResult, { status: "OUTCOME_UNKNOWN" });
+  assert.equal(stale.row.status, "OUTCOME_UNKNOWN");
+});
+
+test("contact API returns 201 after persistence even when Telegram processing fails", async () => {
+  const originalConsoleError = console.error;
+  const logs: string[] = [];
+  console.error = (...args: unknown[]) => { logs.push(args.map(String).join(" ")); };
+  try {
+    const response = await handleContactPost(makeContactRequest(validContactSubmission), {
+      isSameOrigin: () => true,
+      submit: async () => ({ status: "created", contactMessageId: "message-1", notificationId: "outbox-1" }),
+      notify: async () => { throw new Error("token and visitor private data must not be surfaced"); },
+    });
+    assert.equal(response.status, 201);
+    assert.equal((await response.json()).success, true);
+    assert.deepEqual(logs, ["contact_notification_processing_failed"]);
+    assert.doesNotMatch(logs.join(" "), /token|visitor private data/);
+  } finally {
+    console.error = originalConsoleError;
+  }
+});
+
+test("Admin Telegram retry route requires same-origin owner access and explicit ambiguity confirmation", async () => {
+  let retryCalls = 0;
+  const unauthorized = createContactNotificationHandlers({
+    authorize: async () => ({ response: new Response(null, { status: 401 }) }),
+    isSameOrigin: () => true,
+    retry: async () => { retryCalls += 1; },
+    getSummary: async () => null,
+  });
+  const makeRequest = (body: unknown) => new Request("https://portfolio.example/api/admin/messages/message-1/notification", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  });
+  assert.equal((await unauthorized.retry(makeRequest({}), "message-1")).status, 401);
+
+  const owner = createContactNotificationHandlers({
+    authorize: async () => ({ user: { id: "owner", email: "owner@example.com" } }),
+    isSameOrigin: () => true,
+    retry: async (_id, confirmed) => { retryCalls += 1; if (!confirmed) throw new Error("unexpected"); },
+    getSummary: async () => ({
+      id: "outbox-1", eventType: "OWNER_NEW_CONTACT", status: "SENT", attemptCount: 2,
+      nextAttemptAt: new Date(), lastAttemptAt: new Date(), leaseUntil: null, acceptedAt: new Date(), telegramMessageId: 5, lastErrorCode: null,
+    }),
+  });
+  const crossSite = createContactNotificationHandlers({
+    authorize: async () => ({ user: { id: "owner", email: "owner@example.com" } }),
+    isSameOrigin: () => false,
+    retry: async () => { retryCalls += 1; },
+    getSummary: async () => null,
+  });
+  assert.equal((await crossSite.retry(makeRequest({ confirmPossibleDuplicate: true }), "message-1")).status, 403);
+  assert.equal((await owner.retry(makeRequest({ confirmPossibleDuplicate: true }), "message-1")).status, 200);
+  assert.equal(retryCalls, 1);
 });
 
 test("Admin message API authorizes listing, summary, details, status changes, and deletion", async () => {
@@ -405,7 +772,17 @@ test("Admin message list searches name/email, filters status, and paginates 20 r
         { email: { contains: "Alice Example", mode: "insensitive" } },
       ],
     },
-    select: { id: true, name: true, email: true, inquiryType: true, message: true, status: true, createdAt: true },
+    select: {
+      id: true, name: true, email: true, inquiryType: true, message: true, status: true, createdAt: true,
+      notifications: {
+        where: { eventType: "OWNER_NEW_CONTACT" },
+        take: 1,
+        select: {
+          id: true, eventType: true, status: true, attemptCount: true, nextAttemptAt: true,
+          lastAttemptAt: true, leaseUntil: true, acceptedAt: true, telegramMessageId: true, lastErrorCode: true,
+        },
+      },
+    },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     skip: 20,
     take: 20,
@@ -498,8 +875,8 @@ test("Admin message status transitions preserve lifecycle timestamps and reject 
   await assert.rejects(updateContactMessageStatus("bad.id", "READ", client), (error: unknown) => error instanceof ContactMessageError && error.status === 400);
 });
 
-test("Admin message deletion rejects missing records and page routes use the existing owner guard", async () => {
-  const missingClient = { contactMessage: { deleteMany: async () => ({ count: 0 }) } } as unknown as Pick<PrismaClient, "contactMessage">;
+test("Admin message deletion atomically rejects missing records and page routes use the existing owner guard", async () => {
+  const missingClient = { $transaction: async (callback: (tx: unknown) => Promise<unknown>) => callback({ contactMessage: { deleteMany: async () => ({ count: 0 }) } }) } as unknown as Pick<PrismaClient, "$transaction">;
   await assert.rejects(deleteContactMessage("cmessage1", missingClient), (error: unknown) => error instanceof ContactMessageError && error.status === 404);
   const listingPage = await readFile(new URL("../src/app/admin/messages/page.tsx", import.meta.url), "utf8");
   const detailPage = await readFile(new URL("../src/app/admin/messages/[id]/page.tsx", import.meta.url), "utf8");
@@ -522,9 +899,10 @@ test("contact form exposes accessible feedback, blocks duplicates, and resets on
   const styles = await readFile(new URL("../src/index.css", import.meta.url), "utf8");
   assert.match(source, /submittingRef\.current \|\| !formRef\.current/);
   assert.match(source, /useState\("idle"\)/);
+  assert.match(source, /Idempotency-Key/);
   assert.match(source, /disabled=\{submissionState === "submitting"\}/);
   assert.doesNotMatch(source, /isFormValid/);
-  assert.match(source, /className="contact-fields" onSubmit=\{handleSubmit\} noValidate/);
+  assert.match(source, /className="contact-fields" onSubmit=\{handleSubmit\} onInput=\{\(\) => \{ submissionKeyRef\.current = null; \}\} noValidate/);
   assert.match(source, /aria-invalid/);
   assert.match(source, /contact-error-\$\{name\}/);
   assert.match(source, /role=\{submissionState === "error" \? "alert" : "status"\}/);
@@ -538,7 +916,7 @@ test("contact form exposes accessible feedback, blocks duplicates, and resets on
   assert.match(source, /aria-busy=\{submissionState === "submitting"/);
   assert.equal((source.match(/<AsyncActionContent/g) ?? []).length, 1);
   assert.match(source, /event\.preventDefault\(\)/);
-  assert.match(source, /className="contact-fields" onSubmit=\{handleSubmit\} noValidate/);
+  assert.match(source, /className="contact-fields" onSubmit=\{handleSubmit\} onInput=\{\(\) => \{ submissionKeyRef\.current = null; \}\} noValidate/);
   assert.match(source, /honeypotRef\.current\?\.value \?\? ""/);
   assert.match(source, /id="contact-check" type="text" tabIndex=\{-1\} autoComplete="new-password"/);
   assert.doesNotMatch(source, /id="contact-check"[^>]*\bname=/);

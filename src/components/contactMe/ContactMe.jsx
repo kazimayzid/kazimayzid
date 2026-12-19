@@ -31,6 +31,7 @@ export default function ContactMe({ socialLinks = [] }) {
   const formRef = useRef(null);
   const honeypotRef = useRef(null);
   const submittingRef = useRef(false);
+  const submissionKeyRef = useRef(null);
   const [fieldErrors, setFieldErrors] = useState({});
   const [submissionState, setSubmissionState] = useState("idle");
   const [statusMessage, setStatusMessage] = useState("");
@@ -80,9 +81,10 @@ export default function ContactMe({ socialLinks = [] }) {
     setStatusMessage("Sending your message…");
 
     try {
+      submissionKeyRef.current ??= crypto.randomUUID();
       const response = await fetch("/api/contact", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Idempotency-Key": submissionKeyRef.current },
         body: JSON.stringify(result.data),
       });
       const responseBody = await response.json().catch(() => null);
@@ -97,6 +99,7 @@ export default function ContactMe({ socialLinks = [] }) {
       }
 
       form.reset();
+      submissionKeyRef.current = null;
       setFieldErrors({});
       setSubmissionState("success");
       setStatusMessage(responseBody.message || "Thanks for reaching out. Your message has been received.");
@@ -159,7 +162,7 @@ export default function ContactMe({ socialLinks = [] }) {
           </div>
           <div className="contact-form" role="group" aria-labelledby="contact-form-title" aria-describedby="contact-form-status">
             <h3 id="contact-form-title" className="contact-options-title">Send a message</h3>
-            <form ref={formRef} className="contact-fields" onSubmit={handleSubmit} noValidate>
+            <form ref={formRef} className="contact-fields" onSubmit={handleSubmit} onInput={() => { submissionKeyRef.current = null; }} noValidate>
               <div className="contact-honeypot" aria-hidden="true">
                 <input ref={honeypotRef} id="contact-check" type="text" tabIndex={-1} autoComplete="new-password" />
               </div>

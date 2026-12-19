@@ -8,6 +8,14 @@ const statusLabels: Record<string, string> = {
   ARCHIVED: "ARCHIVED",
 };
 
+const notificationLabels: Record<string, string> = {
+  PENDING: "TG PENDING",
+  PROCESSING: "TG PROCESSING",
+  SENT: "TG SENT",
+  FAILED: "TG FAILED",
+  OUTCOME_UNKNOWN: "TG UNKNOWN",
+};
+
 function dateLabel(value: Date | string) {
   return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 }
@@ -55,6 +63,7 @@ export default function ContactMessageList({
             <div className="flex min-w-0 items-center justify-between gap-3 sm:block">
               <span className="hud-muted truncate text-xs">{message.inquiryType.replaceAll("_", " ")}</span>
               <span className={`rounded-full border px-2 py-1 text-[10px] font-bold tracking-wide ${message.status === "NEW" ? "border-cyan-200/30 text-cyan-100" : "border-white/10 text-slate-300"}`}>{statusLabels[message.status]}</span>
+              <span className="hud-muted block truncate text-[10px]" aria-label="Telegram notification status">{message.notification ? notificationLabels[message.notification.status] : "TG NOT QUEUED"}</span>
             </div>
             <p className="hud-muted line-clamp-2 text-sm leading-relaxed">{preview.length > 180 ? `${preview.slice(0, 180)}…` : preview}</p>
             <time className="hud-muted text-xs sm:text-right" dateTime={new Date(message.createdAt).toISOString()}>{dateLabel(message.createdAt)}</time>

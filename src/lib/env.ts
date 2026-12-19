@@ -11,6 +11,8 @@ export const serverEnvSchema = z.object({
     "Must be a Neon pooled connection URL",
   ),
   DIRECT_URL: postgresUrl.optional(),
+  TELEGRAM_BOT_TOKEN: z.string().optional(),
+  TELEGRAM_CHAT_ID: z.string().optional(),
 });
 
 export const publicEnvSchema = z.object({
@@ -40,7 +42,11 @@ export function getServerEnv(): ServerEnv {
 }
 
 export function getPublicEnv(): PublicEnv {
-  const result = publicEnvSchema.safeParse(process.env);
+  return parsePublicEnv(process.env);
+}
+
+export function parsePublicEnv(source: NodeJS.ProcessEnv | Record<string, string | undefined>): PublicEnv {
+  const result = publicEnvSchema.safeParse(source);
   if (!result.success) {
     throw new Error("Public environment configuration is invalid.");
   }

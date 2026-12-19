@@ -28,6 +28,20 @@ export type ContactMessageListItem = {
   message: string;
   status: ContactMessageStatus;
   createdAt: Date | string;
+  notification?: ContactNotificationSummary | null;
+};
+
+export type ContactNotificationSummary = {
+  id: string;
+  eventType: "OWNER_NEW_CONTACT";
+  status: "PENDING" | "PROCESSING" | "SENT" | "FAILED" | "OUTCOME_UNKNOWN";
+  attemptCount: number;
+  nextAttemptAt: Date | string;
+  lastAttemptAt: Date | string | null;
+  leaseUntil: Date | string | null;
+  acceptedAt: Date | string | null;
+  telegramMessageId: number | null;
+  lastErrorCode: string | null;
 };
 
 export type ContactMessageDetails = ContactMessageListItem & {

@@ -12,6 +12,7 @@ import type {
 } from "@/lib/contact/messages";
 import { isValidContactMessageId } from "@/lib/contact/messages";
 import { getDb } from "@/server/db";
+import type { ContactNotificationSummary } from "@/lib/contact/messages";
 
 export const ADMIN_MESSAGE_PAGE_SIZE = 20;
 
@@ -33,6 +34,14 @@ const listSelect = {
   message: true,
   status: true,
   createdAt: true,
+  notifications: {
+    where: { eventType: "OWNER_NEW_CONTACT" },
+    take: 1,
+    select: {
+      id: true, eventType: true, status: true, attemptCount: true, nextAttemptAt: true,
+      lastAttemptAt: true, leaseUntil: true, acceptedAt: true, telegramMessageId: true, lastErrorCode: true,
+    },
+  },
 } as const;
 
 const detailSelect = {
@@ -91,8 +100,12 @@ export async function listContactMessages(
     client.contactMessage.count({ where }),
   ]);
   const pages = Math.max(1, Math.ceil(total / ADMIN_MESSAGE_PAGE_SIZE));
+  const items = messages.map((message) => {
+    const { notifications, ...item } = message;
+    return { ...item, notification: (notifications[0] as ContactNotificationSummary | undefined) ?? null };
+  });
   return {
-    messages: messages as ContactMessageListItem[],
+    messages: items as ContactMessageListItem[],
     page: Math.min(page, pages),
     pageSize: ADMIN_MESSAGE_PAGE_SIZE,
     total,
@@ -105,7 +118,10 @@ export async function getContactMessage(
   client: ContactMessageReadClient = getDb(),
 ): Promise<ContactMessageDetails | null> {
   if (!isValidContactMessageId(id)) throw new ContactMessageError("Invalid message ID.", 400);
-  return client.contactMessage.findUnique({ where: { id }, select: detailSelect }) as Promise<ContactMessageDetails | null>;
+  const result = await client.contactMessage.findUnique({ where: { id }, select: detailSelect });
+  if (!result) return null;
+  const { notifications, ...message } = result;
+  return { ...message, notification: (notifications[0] as ContactNotificationSummary | undefined) ?? null } as ContactMessageDetails;
 }
 
 const allowedTransitions: Record<DbContactMessageStatus, readonly ContactMessageActionStatus[]> = {
@@ -157,10 +173,12 @@ export async function updateContactMessageStatus(
 
 export async function deleteContactMessage(
   id: string,
-  client: ContactMessageReadClient = getDb(),
+  client: Pick<PrismaClient, "$transaction"> = getDb(),
 ): Promise<void> {
   if (!isValidContactMessageId(id)) throw new ContactMessageError("Invalid message ID.", 400);
-  const result = await client.contactMessage.deleteMany({ where: { id } });
-  if (result.count !== 1) throw new ContactMessageError("Message not found.", 404);
+  await client.$transaction(async (transaction) => {
+    const result = await transaction.contactMessage.deleteMany({ where: { id } });
+    if (result.count !== 1) throw new ContactMessageError("Message not found.", 404);
+  });
 }
 

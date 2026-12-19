@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DashboardShell, GlassHUDCard } from "@/components/admin/AdminHUD";
 import ContactMessageActions from "@/components/admin/messages/ContactMessageActions";
+import ContactNotificationPanel from "@/components/admin/messages/ContactNotificationPanel";
 import { isValidContactMessageId, type ContactMessageStatus } from "@/lib/contact/messages";
 import { requireAdmin } from "@/server/admin";
 import { getContactMessage, getContactMessageOverview } from "@/server/contact-messages";
@@ -58,6 +59,8 @@ export default async function AdminMessageDetailPage({ params }: Context) {
         <h2 id="contact-message-content" className="hud-display text-xs">MESSAGE</h2>
         <p className="mt-4 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-100">{message.message}</p>
       </section>
+
+      <ContactNotificationPanel messageId={message.id} notification={message.notification} />
 
       <div className="hud-panel grid gap-3 rounded-2xl p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
         <div><p className="hud-display text-xs">MESSAGE ACTIONS</p><p className="hud-muted mt-1 text-xs">Replies open in your email app. Mark a message replied after you send it.</p></div>

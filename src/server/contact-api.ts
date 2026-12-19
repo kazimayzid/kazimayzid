@@ -7,18 +7,21 @@ import {
   submitContactMessage,
   type ContactSubmissionResult,
 } from "@/server/contact-submission";
+import { processContactNotification } from "@/server/telegram-notifications";
 
 const MAX_CONTACT_BODY_BYTES = 24 * 1024;
 const FIELD_ERROR_KEYS = new Set(["name", "email", "inquiryType", "message"]);
 
 type ContactApiDependencies = {
   isSameOrigin: (request: Request) => boolean;
-  submit: (input: ContactSubmission) => Promise<ContactSubmissionResult>;
+  submit: (input: ContactSubmission, submissionKey?: string) => Promise<ContactSubmissionResult>;
+  notify?: (notificationId: string) => Promise<unknown>;
 };
 
 const defaultDependencies: ContactApiDependencies = {
   isSameOrigin: isSameOriginMutation,
-  submit: submitContactMessage,
+  submit: (input, submissionKey) => submitContactMessage(input, undefined, undefined, submissionKey),
+  notify: processContactNotification,
 };
 
 type BodyReadResult =
@@ -187,14 +190,28 @@ export async function handleContactPost(
 
   const { name, email, inquiryType, message } = parsed.data;
   const submission = { name, email, inquiryType, message };
+  const submissionKey = request.headers.get("idempotency-key")?.trim();
+  if (submissionKey && !/^[A-Za-z0-9_-]{16,100}$/.test(submissionKey)) {
+    return json({ error: "This submission could not be processed. Please try again." }, 400);
+  }
+  let result: ContactSubmissionResult;
   try {
-    const result = await dependencies.submit(submission);
-    if (result.status === "rate-limited") {
-      return json({ error: "Too many messages were sent from this email address. Please try again later." }, 429);
-    }
-    return json({ success: true, message: "Thanks for reaching out. Your message has been received." }, 201);
+    result = await dependencies.submit(submission, submissionKey || undefined);
   } catch (error) {
     if (process.env.NODE_ENV === "development") logContactPersistenceFailure(error);
     return json({ error: "We couldn't send your message right now. Please try again later." }, 503);
   }
+  if (result.status === "rate-limited") {
+    return json({ error: "Too many messages were sent from this email address. Please try again later." }, 429);
+  }
+  if (result.status === "idempotency-conflict") {
+    return json({ error: "This submission key was already used for different form content. Please submit again." }, 409);
+  }
+  try {
+    await dependencies.notify?.(result.notificationId);
+  } catch {
+    // The contact and outbox are already durable. Never turn notification trouble into visitor-facing failure.
+    console.error("contact_notification_processing_failed");
+  }
+  return json({ success: true, message: "Thanks for reaching out. Your message has been received." }, 201);
 }

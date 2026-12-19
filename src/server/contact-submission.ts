@@ -14,7 +14,9 @@ export type ContactPersistenceStage =
   | "transaction"
   | "advisory_lock"
   | "count_query"
-  | "create_query";
+  | "create_query"
+  | "outbox_create"
+  | "idempotency_lookup";
 
 export class ContactPersistenceFailure extends Error {
   readonly stage: ContactPersistenceStage;
@@ -28,12 +30,16 @@ export class ContactPersistenceFailure extends Error {
   }
 }
 
-export type ContactSubmissionResult = { status: "created" } | { status: "rate-limited" };
+export type ContactSubmissionResult =
+  | { status: "created"; contactMessageId: string; notificationId: string }
+  | { status: "idempotency-conflict" }
+  | { status: "rate-limited" };
 
 export async function submitContactMessage(
   input: ContactSubmission,
   client?: ContactSubmissionClient,
   now = new Date(),
+  submissionKey?: string,
 ): Promise<ContactSubmissionResult> {
   let persistenceClient: ContactSubmissionClient;
   try {
@@ -54,6 +60,42 @@ export async function submitContactMessage(
         FROM lock_acquired
       `);
 
+      if (submissionKey) {
+        stage = "advisory_lock";
+        await transaction.$queryRaw(Prisma.sql`
+          WITH lock_acquired AS MATERIALIZED (
+            SELECT pg_advisory_xact_lock(hashtextextended(${`contact-submission:${submissionKey}`}, 0))
+          )
+          SELECT 1::integer AS acquired
+          FROM lock_acquired
+        `);
+
+        stage = "idempotency_lookup";
+        const existing = await transaction.contactMessage.findUnique({
+          where: { submissionKey },
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            inquiryType: true,
+            message: true,
+            notifications: {
+              where: { eventType: "OWNER_NEW_CONTACT" },
+              take: 1,
+              select: { id: true },
+            },
+          },
+        });
+        if (existing) {
+          const sameSubmission = existing.name === input.name && existing.email === input.email
+            && existing.inquiryType === input.inquiryType && existing.message === input.message;
+          if (!sameSubmission) return { status: "idempotency-conflict" };
+          const notification = existing.notifications[0];
+          if (!notification) throw new Error("The persisted contact notification was not found.");
+          return { status: "created", contactMessageId: existing.id, notificationId: notification.id };
+        }
+      }
+
       stage = "count_query";
       const createdAfter = new Date(now.getTime() - CONTACT_SUBMISSION_WINDOW_MS);
       const recentCount = await transaction.contactMessage.count({
@@ -65,16 +107,23 @@ export async function submitContactMessage(
       }
 
       stage = "create_query";
-      await transaction.contactMessage.create({
+      const message = await transaction.contactMessage.create({
         data: {
           name: input.name,
           email: input.email,
           inquiryType: input.inquiryType,
           message: input.message,
+          ...(submissionKey ? { submissionKey } : {}),
         },
+        select: { id: true },
+      });
+      stage = "outbox_create";
+      const notification = await transaction.contactNotificationOutbox.create({
+        data: { contactMessageId: message.id },
+        select: { id: true },
       });
       stage = "transaction";
-      return { status: "created" };
+      return { status: "created", contactMessageId: message.id, notificationId: notification.id };
     });
   } catch (error) {
     if (error instanceof ContactPersistenceFailure) throw error;
