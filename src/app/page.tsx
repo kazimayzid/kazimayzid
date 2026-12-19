@@ -13,6 +13,7 @@ import { getPublicHeroSettings } from "@/server/hero-settings";
 import { getPublicAboutContent } from "@/server/about-content";
 import PublicLenisRoot from "@/components/scroll/PublicLenisRoot";
 import PublicScrollProgress from "@/components/scroll/PublicScrollProgress";
+import FloatingContactLinks from "@/components/contactMe/FloatingContactLinks";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,7 @@ export default async function HomePage() {
       <PublicScrollProgress />
       <main className="portfolio-site">
         <PublicHudBackground />
+        <FloatingContactLinks socialLinks={heroSettings.socialLinks} />
         <div className="portfolio-content">
           <Navbar />
           <Banner settings={heroSettings} />

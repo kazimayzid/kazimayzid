@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { ArrowDown, ArrowUp, Facebook, FileText, Globe, Github, Instagram, Link2, Linkedin, Mail, Plus, Send, Trash2, Twitter, Youtube, type LucideIcon } from "lucide-react";
+import { ArrowDown, ArrowUp, Facebook, FileText, Globe, Github, Instagram, Link2, Linkedin, Mail, MessageCircle, Plus, Send, Trash2, Twitter, Youtube, type LucideIcon } from "lucide-react";
+import whatsappAsset from "@/assets/whatsapp.png";
 import AdminSelect from "@/components/admin/ui/AdminSelect";
 import ConfirmationDialog from "@/components/admin/ui/ConfirmationDialog";
 import { StatusMessage } from "@/components/admin/AdminHUD";
@@ -28,10 +29,11 @@ const platformLabels: Record<string, string> = {
   youtube: "YouTube",
   facebook: "Facebook",
   telegram: "Telegram",
+  whatsapp: "WhatsApp",
   website: "Website",
   other: "Other",
 };
-const platformIcons: Record<string, LucideIcon> = { github: Github, linkedin: Linkedin, email: Mail, x: Twitter, instagram: Instagram, youtube: Youtube, facebook: Facebook, telegram: Send, website: Globe, other: Link2 };
+const platformIcons: Record<string, LucideIcon> = { github: Github, linkedin: Linkedin, email: Mail, x: Twitter, instagram: Instagram, youtube: Youtube, facebook: Facebook, telegram: Send, whatsapp: MessageCircle, website: Globe, other: Link2 };
 
 async function responseMessage(response: Response, fallback: string) {
   const result = await response.json().catch(() => ({}));
@@ -60,6 +62,7 @@ export default function HeroSettingsManager({ initial, maxUploadBytes }: Props) 
   const fileRef = useRef<HTMLInputElement>(null);
   const settingsPendingRef = useRef(false);
   const cvPendingRef = useRef(false);
+  const hasWhatsAppLink = socialLinks.some((link) => link.platform === "whatsapp");
 
   function updateLink(index: number, patch: Partial<SocialDraft>) {
     setSocialLinks((current) => current.map((link, row) => row === index ? { ...link, ...patch } : link));
@@ -225,11 +228,17 @@ export default function HeroSettingsManager({ initial, maxUploadBytes }: Props) 
 
     <form onSubmit={(event) => void saveSettings(event)} className="hud-panel hud-panel-elevated rounded-2xl p-5 md:p-7">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div><p className="hud-muted text-[10px] font-bold tracking-[.2em]">PUBLIC PROFILE DESTINATIONS</p><h2 className="hud-display mt-2 text-lg">SOCIAL LINKS</h2><p className="hud-muted mt-2 text-sm">Only enabled links with safe HTTPS or mailto destinations appear in the Hero.</p></div>
+        <div><p className="hud-muted text-[10px] font-bold tracking-[.2em]">PUBLIC PROFILE DESTINATIONS</p><h2 className="hud-display mt-2 text-lg">SOCIAL LINKS</h2><p className="hud-muted mt-2 text-sm">Visible profiles appear in the Hero and direct-contact rail. Use a personal https://t.me/username profile for Telegram and https://wa.me/880… for WhatsApp.</p></div>
+        <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={hasWhatsAppLink} className="hud-button hud-button-secondary" aria-label={hasWhatsAppLink ? "WhatsApp profile already added" : "Add WhatsApp profile"} onClick={() => setSocialLinks((current) => {
+          if (current.some((link) => link.platform === "whatsapp")) return current;
+          return [...current, { key: crypto.randomUUID(), platform: "whatsapp", label: "WhatsApp", url: "", isVisible: true }];
+        })}><Plus size={16} />{hasWhatsAppLink ? "WHATSAPP ADDED" : "ADD WHATSAPP"}</button>
         <button type="button" className="hud-button hud-button-secondary" onClick={() => setSocialLinks((current) => {
           const count = current.filter((link) => link.platform === "github").length;
           return [...current, { key: crypto.randomUUID(), platform: "github", label: count ? `GitHub ${count + 1}` : "GitHub", url: "", isVisible: true }];
         })}><Plus size={16} /> ADD PROFILE</button>
+        </div>
       </div>
       <div className="mt-5 grid gap-3">
         {socialLinks.map((link, index) => {
@@ -240,13 +249,15 @@ export default function HeroSettingsManager({ initial, maxUploadBytes }: Props) 
           ];
           return <fieldset key={link.key} className="hud-panel grid min-w-0 gap-3 rounded-xl p-4 lg:grid-cols-[auto_minmax(120px,.7fr)_minmax(140px,.8fr)_minmax(180px,1.5fr)_auto_auto] lg:items-end">
             <legend className="sr-only">Social profile {index + 1}</legend>
-            <Icon className="hidden text-cyan-200 lg:block" size={20} aria-hidden="true" />
+            {link.platform === "whatsapp"
+              ? <img className="hidden h-5 w-5 object-contain lg:block" src={whatsappAsset.src} alt="" aria-hidden="true" />
+              : <Icon className="hidden text-cyan-200 lg:block" size={20} aria-hidden="true" />}
             <AdminSelect label="Platform" value={link.platform} options={options} onValueChange={(platform) => {
               if (!platform) return;
               updateLink(index, { platform, label: link.label === (platformLabels[link.platform] ?? link.platform) ? (platformLabels[platform] ?? platform) : link.label });
             }} />
             <label className="grid gap-2 text-xs text-cyan-50">Accessible label<input className="hud-input" maxLength={80} value={link.label} onChange={(event) => updateLink(index, { label: event.target.value })} required /></label>
-            <label className="grid gap-2 text-xs text-cyan-50">{link.platform === "email" ? "Email address" : "Profile URL"}<input className="hud-input" type="text" inputMode={link.platform === "email" ? "email" : "url"} autoCapitalize="none" maxLength={2048} placeholder={link.platform === "email" ? "mailto:name@example.com" : "https://…"} value={link.url} onChange={(event) => updateLink(index, { url: event.target.value })} required /></label>
+            <label className="grid gap-2 text-xs text-cyan-50">{link.platform === "email" ? "Email address" : "Profile URL"}<input className="hud-input" type="text" inputMode={link.platform === "email" ? "email" : "url"} autoCapitalize="none" maxLength={2048} placeholder={link.platform === "email" ? "mailto:name@example.com" : link.platform === "telegram" ? "https://t.me/username" : link.platform === "whatsapp" ? "https://wa.me/88017…" : "https://…"} value={link.url} onChange={(event) => updateLink(index, { url: event.target.value })} required /></label>
             <label className="flex min-h-11 items-center gap-2 text-xs text-cyan-50"><input type="checkbox" className="h-4 w-4 accent-cyan-300" checked={link.isVisible} onChange={(event) => updateLink(index, { isVisible: event.target.checked })} /> Show</label>
             <div className="flex gap-1">
               <button type="button" className="hud-button hud-button-ghost min-h-10 px-2" aria-label={`Move ${link.label || `profile ${index + 1}`} up`} disabled={index === 0} onClick={() => reorder(index, -1)}><ArrowUp size={16} /></button>

@@ -2,9 +2,6 @@ export const publicContactConfig = {
   emailAddress: "kazimayzid.dev@gmail.com",
   phoneNumber: "8801314033280",
   phoneDisplay: "01314033280",
-  whatsappNumber: "",
-  telegramUsername: "",
-  whatsappPrefilledMessage: "Hello Kazi, I would like to get in touch.",
 } as const;
 
 export type PublicSocialProfile = {
@@ -21,7 +18,7 @@ function normalizeTelegramUsername(value: string) {
 function getTelegramUsernameFromUrl(value: string) {
   try {
     const url = new URL(value);
-    if (url.protocol !== "https:" || url.hostname.toLowerCase() !== "t.me" || url.port || url.username || url.password) return null;
+    if (url.protocol !== "https:" || url.hostname.toLowerCase() !== "t.me" || url.port || url.username || url.password || url.search || url.hash) return null;
     const parts = url.pathname.split("/").filter(Boolean);
     if (parts.length !== 1) return null;
     return normalizeTelegramUsername(parts[0]);
@@ -30,10 +27,40 @@ function getTelegramUsernameFromUrl(value: string) {
   }
 }
 
+function getWhatsAppUrl(value: string) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.hostname.toLowerCase() !== "wa.me" || url.port || url.username || url.password || url.hash) return null;
+    const parts = url.pathname.split("/").filter(Boolean);
+    if (parts.length !== 1 || !/^[1-9]\d{7,14}$/.test(parts[0])) return null;
+    const parameters = [...url.searchParams.entries()];
+    if (parameters.length > 1 || parameters.some(([key]) => key !== "text")) return null;
+    if ((url.searchParams.get("text")?.length ?? 0) > 500) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function isValidWhatsAppProfileUrl(value: string) {
+  return getWhatsAppUrl(value) !== null;
+}
+
+export function isValidTelegramProfileUrl(value: string) {
+  return getTelegramUsernameFromUrl(value) !== null;
+}
+
+export function getPublicWhatsAppUrl(socialProfiles: readonly PublicSocialProfile[]) {
+  const profile = socialProfiles.find(({ platform }) => platform.toLowerCase() === "whatsapp");
+  return profile ? getWhatsAppUrl(profile.href) : null;
+}
+
 export function buildWhatsAppUrl(number: string, message: string) {
   const normalizedInput = number.trim();
   if (!/^\+?[\d\s().-]+$/.test(normalizedInput)) return null;
-  const digits = normalizedInput.replace(/\D/g, "");
+  let digits = normalizedInput.replace(/\D/g, "");
+  if (digits.startsWith("8800")) digits = `880${digits.slice(4)}`;
+  else if (digits.startsWith("0") && digits.length === 11) digits = `880${digits.slice(1)}`;
   if (!/^[1-9]\d{7,14}$/.test(digits)) return null;
 
   const url = new URL(`https://wa.me/${digits}`);
@@ -57,11 +84,7 @@ export function buildEmailUrl(address: string) {
 
 export function getPublicTelegramUrl(
   socialProfiles: readonly PublicSocialProfile[],
-  configuredUsername: string = publicContactConfig.telegramUsername,
 ) {
-  const configured = normalizeTelegramUsername(configuredUsername);
-  if (configured) return `https://t.me/${configured}`;
-
   const profile = socialProfiles.find(({ platform }) => platform.toLowerCase() === "telegram");
   const username = profile ? getTelegramUsernameFromUrl(profile.href) : null;
   return username ? `https://t.me/${username}` : null;

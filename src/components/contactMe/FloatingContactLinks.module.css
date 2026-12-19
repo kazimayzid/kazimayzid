@@ -1,0 +1,86 @@
+.rail {
+  position: fixed;
+  z-index: 40;
+  top: 50%;
+  left: max(8px, env(safe-area-inset-left));
+  transform: translateY(-50%);
+}
+
+.list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 7px;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--glass-surface) 84%, transparent);
+  box-shadow: var(--shadow-surface);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
+  backdrop-filter: blur(12px) saturate(135%);
+  list-style: none;
+}
+
+.link {
+  position: relative;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface-control);
+  color: var(--text);
+  text-decoration: none;
+  transition: color .2s ease, border-color .2s ease, background-color .2s ease, transform .2s ease;
+}
+
+.link:hover {
+  border-color: var(--accent);
+  background: var(--hover-surface);
+  color: var(--accent-strong);
+  transform: translateX(2px);
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+.link::after {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 10px);
+  z-index: 2;
+  width: max-content;
+  padding: 6px 9px;
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  background: var(--surface-popup);
+  box-shadow: var(--shadow-surface);
+  color: var(--text);
+  content: attr(data-tooltip);
+  font: 500 12px/1.3 var(--public-font-body, system-ui), sans-serif;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-4px, -50%);
+  transition: opacity .16s ease, transform .16s ease;
+  white-space: nowrap;
+}
+
+.link:hover::after,
+.link:focus-visible::after {
+  opacity: 1;
+  transform: translate(0, -50%);
+}
+
+@media (max-width: 480px) {
+  .rail { left: max(5px, env(safe-area-inset-left)); }
+  .list { gap: 7px; padding: 5px; }
+  .link { width: 42px; height: 42px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .link,
+  .link::after { transition: none; }
+  .link:hover { transform: none; }
+}

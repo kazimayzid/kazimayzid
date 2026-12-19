@@ -5,7 +5,7 @@ import Container from "../container/Container";
 import { ArrowUpRight, Send } from "lucide-react";
 import whatsApp from "../../assets/whatsapp.png";
 import { contactInquiryTypes, contactSubmissionSchema } from "../../lib/contact/schema";
-import { buildEmailUrl, buildTelephoneUrl, buildWhatsAppUrl, getPublicTelegramUrl, publicContactConfig } from "../../data/public-contact";
+import { buildEmailUrl, buildTelephoneUrl, getPublicTelegramUrl, getPublicWhatsAppUrl, publicContactConfig } from "../../data/public-contact";
 import AsyncActionContent from "../ui/AsyncActionContent";
 
 const inquiryLabels = {
@@ -35,7 +35,7 @@ export default function ContactMe({ socialLinks = [] }) {
   const [fieldErrors, setFieldErrors] = useState({});
   const [submissionState, setSubmissionState] = useState("idle");
   const [statusMessage, setStatusMessage] = useState("");
-  const whatsappUrl = buildWhatsAppUrl(publicContactConfig.whatsappNumber, publicContactConfig.whatsappPrefilledMessage);
+  const whatsappUrl = getPublicWhatsAppUrl(socialLinks);
   const telephoneUrl = buildTelephoneUrl(publicContactConfig.phoneNumber);
   const emailUrl = buildEmailUrl(publicContactConfig.emailAddress);
   const telegramUrl = getPublicTelegramUrl(socialLinks);

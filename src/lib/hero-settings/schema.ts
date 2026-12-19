@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isValidTelegramProfileUrl, isValidWhatsAppProfileUrl } from "@/data/public-contact";
 
 export const HERO_SETTINGS_KEY = "publicHero";
 
@@ -32,6 +33,7 @@ export const socialPlatforms = [
   "youtube",
   "facebook",
   "telegram",
+  "whatsapp",
   "website",
   "other",
 ] as const;
@@ -44,6 +46,9 @@ function isSafeSocialDestination(platform: string, destination: string) {
     const address = destination.slice("mailto:".length);
     return /^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]+$/.test(address);
   }
+
+  if (platform === "whatsapp") return isValidWhatsAppProfileUrl(destination);
+  if (platform === "telegram") return isValidTelegramProfileUrl(destination);
 
   try {
     const url = new URL(destination);
@@ -77,6 +82,9 @@ export const heroSettingsUpdateSchema = z.object({
   const identities = value.socialLinks.map((link) => `${link.platform}\u0000${link.label.toLowerCase()}`);
   if (new Set(identities).size !== identities.length) {
     context.addIssue({ code: "custom", path: ["socialLinks"], message: "Profile labels must be unique for each platform." });
+  }
+  if (value.socialLinks.filter((link) => link.platform === "whatsapp").length > 1) {
+    context.addIssue({ code: "custom", path: ["socialLinks"], message: "Only one WhatsApp contact link can be configured." });
   }
 });
 

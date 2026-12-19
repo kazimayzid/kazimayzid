@@ -9,7 +9,7 @@ import { getAdminEmails, getSingleAdminEmail, normalizeEmail, resolveAdminAccess
 import { rejectPublicSignup } from "../src/server/auth-routes";
 import { canRequestInitialPassword, getAdminAuthOrigin, getAllowlistedAdminEmail, getInitialOwnerSetupBlockReason, isInitialOwnerSetupAllowed } from "../src/server/initial-owner";
 import { projectInputSchema, slugifyProjectTitle } from "../src/lib/projects/schema";
-import { defaultHeroSettings, heroSettingsUpdateSchema, parseHeroSettingValue, socialLinkInputSchema } from "../src/lib/hero-settings/schema";
+import { defaultHeroSettings, heroSettingsUpdateSchema, parseHeroSettingValue, socialLinkInputSchema, socialPlatforms } from "../src/lib/hero-settings/schema";
 import { isPdfFile, isPrivateHeroCvStorageKey } from "../src/server/hero-cv";
 import { getCvDownloadName } from "../src/server/hero-settings";
 import { detectProjectImageType } from "../src/server/project-media";
@@ -17,7 +17,7 @@ import { isSameOriginMutation } from "../src/server/request-security";
 import { MAX_ADMIN_PASSWORD_LENGTH, MIN_ADMIN_PASSWORD_LENGTH, SubmissionGate, submitPasswordResetRequest, validateAdminPassword } from "../src/lib/auth/password-reset";
 import { ABOUT_CONTENT_KEY, aboutContentSchema, aboutMutationSchema, defaultAboutContent } from "../src/lib/about/schema";
 import { getPublicAboutContent, saveAboutContent } from "../src/server/about-content";
-import { buildEmailUrl, buildTelephoneUrl, buildWhatsAppUrl, getPublicTelegramUrl, publicContactConfig } from "../src/data/public-contact";
+import { buildEmailUrl, buildTelephoneUrl, buildWhatsAppUrl, getPublicTelegramUrl, getPublicWhatsAppUrl, publicContactConfig } from "../src/data/public-contact";
 import { contactSubmissionSchema } from "../src/lib/contact/schema";
 import { getContactNotificationFailureKind } from "../src/lib/contact/notification-retry";
 import { createContactMessageHandlers } from "../src/server/contact-message-api";
@@ -1213,13 +1213,24 @@ test("async mutation controls use pending feedback and synchronous duplicate gua
 });
 
 test("public WhatsApp links require a configured international number and safely encode the message", () => {
-  assert.equal(buildWhatsAppUrl(publicContactConfig.whatsappNumber, publicContactConfig.whatsappPrefilledMessage), null);
+  assert.equal(getPublicWhatsAppUrl([]), null);
   const link = buildWhatsAppUrl("+44 (20) 7946-0958", "Hello there & thanks!");
   assert.ok(link);
   const url = new URL(link);
   assert.equal(url.origin + url.pathname, "https://wa.me/442079460958");
   assert.equal(url.searchParams.get("text"), "Hello there & thanks!");
   assert.equal(buildWhatsAppUrl("12345", "Hello"), null);
+  assert.equal(new URL(buildWhatsAppUrl("01712345678", "Hello")!).pathname, "/8801712345678");
+  assert.equal(new URL(buildWhatsAppUrl("+880 (0) 1712-345678", "Hello")!).pathname, "/8801712345678");
+});
+
+test("public WhatsApp sidebar uses only visible Admin-managed wa.me profiles", () => {
+  assert.equal(getPublicWhatsAppUrl([]), null);
+  assert.equal(getPublicWhatsAppUrl([{ platform: "whatsapp", href: "https://wa.me/8801712345678?text=Hello%20there" }]), "https://wa.me/8801712345678?text=Hello%20there");
+  for (const href of ["http://wa.me/8801712345678", "https://wa.me/01712345678", "https://evil.example/8801712345678", "https://wa.me/8801712345678?redirect=https://evil.example", "https://wa.me/8801712345678#fragment"]) {
+    assert.equal(getPublicWhatsAppUrl([{ platform: "whatsapp", href }]), null, `${href} must be rejected`);
+  }
+  assert.equal(getPublicWhatsAppUrl([{ platform: "telegram", href: "https://wa.me/8801712345678" }]), null);
 });
 
 test("public telephone link preserves the existing phone contact using the shared configuration", () => {
@@ -1235,10 +1246,42 @@ test("public email link validates and uses the shared contact configuration", ()
 test("public Telegram links use only a configured or visible personal t.me profile", () => {
   assert.equal(getPublicTelegramUrl([]), null);
   assert.equal(getPublicTelegramUrl([{ platform: "telegram", href: "https://t.me/@mayzid_dev" }]), "https://t.me/mayzid_dev");
-  assert.equal(getPublicTelegramUrl([], "@mayzid_dev"), "https://t.me/mayzid_dev");
   assert.equal(getPublicTelegramUrl([{ platform: "telegram", href: "https://t.me/samplebot" }]), null);
   assert.equal(getPublicTelegramUrl([{ platform: "telegram", href: "https://t.me/mayzid_dev/joinchat" }]), null);
   assert.equal(getPublicTelegramUrl([{ platform: "github", href: "https://t.me/mayzid_dev" }]), null);
+  assert.equal(getPublicTelegramUrl([{ platform: "telegram", href: "https://t.me/mayzid_dev_bot" }]), null);
+  assert.equal(getPublicTelegramUrl([{ platform: "telegram", href: "https://t.me/contact_notification_bot" }]), null);
+});
+
+test("Admin can manage WhatsApp profiles through existing Hero Social Links settings without schema additions", async () => {
+  assert.ok(socialPlatforms.includes("whatsapp"));
+  assert.equal(socialLinkInputSchema.safeParse({ platform: "whatsapp", label: "WhatsApp", url: "https://wa.me/8801712345678", isVisible: true }).success, true);
+  assert.equal(socialLinkInputSchema.safeParse({ platform: "telegram", label: "Telegram", url: "https://t.me/mayzid_dev", isVisible: true }).success, true);
+  assert.equal(socialLinkInputSchema.safeParse({ platform: "whatsapp", label: "WhatsApp", url: "https://example.com/chat", isVisible: true }).success, false);
+
+  const page = await readFile(new URL("../src/app/page.tsx", import.meta.url), "utf8");
+  const component = await readFile(new URL("../src/components/contactMe/FloatingContactLinks.tsx", import.meta.url), "utf8");
+  const adminPage = await readFile(new URL("../src/components/admin/HeroSettingsManager.tsx", import.meta.url), "utf8");
+  const publicContact = await readFile(new URL("../src/components/contactMe/ContactMe.jsx", import.meta.url), "utf8");
+  const server = await readFile(new URL("../src/server/hero-settings.ts", import.meta.url), "utf8");
+  const route = await readFile(new URL("../src/app/api/admin/settings/hero/route.ts", import.meta.url), "utf8");
+  const admin = await readFile(new URL("../src/components/admin/HeroSettingsManager.tsx", import.meta.url), "utf8");
+  const prisma = await readFile(new URL("../prisma/schema.prisma", import.meta.url), "utf8");
+  assert.match(page, /<FloatingContactLinks socialLinks=\{heroSettings\.socialLinks\}/);
+  assert.match(component, /target="_blank" rel="noopener noreferrer"/);
+  assert.match(component, /aria-label="Chat on WhatsApp"/);
+  assert.match(component, /aria-label="Message me on Telegram"/);
+  assert.match(admin, /whatsapp: "WhatsApp"/);
+  assert.match(adminPage, /ADD WHATSAPP/);
+  assert.match(adminPage, /whatsappAsset\.src/);
+  assert.match(route, /heroSettingsUpdateSchema\.safeParse/);
+  assert.match(route, /tx\.socialLink\.createMany/);
+  assert.match(server, /where: \{ isVisible: true \}/);
+  assert.match(publicContact, /getPublicWhatsAppUrl\(socialLinks\)/);
+  assert.match(adminPage, /current\.some\(\(link\) => link\.platform === "whatsapp"\)/);
+  assert.match(component, /if \(!whatsappUrl && !telegramUrl\) return null/);
+  assert.doesNotMatch(component + publicContact, /TELEGRAM_BOT_TOKEN/);
+  assert.match(prisma, /model SocialLink\s*\{[\s\S]*?platform\s+String/);
 });
 
 test("server environment accepts pooled and optional direct PostgreSQL URLs", () => {
@@ -1608,6 +1651,14 @@ test("Hero settings reject duplicate social profiles and discard custom CTA dest
     socialLinks: [profile, profile],
   });
   assert.equal(result.success, false);
+  const duplicateWhatsApp = heroSettingsUpdateSchema.safeParse({
+    cta: { primaryLabel: "Projects", primaryVisible: true, secondaryLabel: "Download CV", secondaryVisible: true },
+    socialLinks: [
+      { platform: "whatsapp", label: "WhatsApp", url: "https://wa.me/8801712345678", isVisible: true },
+      { platform: "whatsapp", label: "WhatsApp 2", url: "https://wa.me/8801712345679", isVisible: true },
+    ],
+  });
+  assert.equal(duplicateWhatsApp.success, false);
   assert.equal(heroSettingsUpdateSchema.safeParse({
     cta: { primaryLabel: "Projects", primaryVisible: true, secondaryLabel: "Download CV", secondaryVisible: true },
     socialLinks: [],
