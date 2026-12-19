@@ -1,8 +1,8 @@
 import "server-only";
 
-import { MediaProvider, PublishStatus, Prisma } from "@/generated/prisma/client";
+import { MediaProvider, PublishStatus, Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { getDb } from "@/server/db";
-import type { Project, PublishedProjectsResult } from "@/lib/projects/types";
+import type { Project, PublishedProjectDetail, PublishedProjectsResult } from "@/lib/projects/types";
 
 const pageSize = 12;
 const statuses = new Set<string>(Object.values(PublishStatus));
@@ -83,6 +83,74 @@ export async function getPublishedProjectsResult(): Promise<PublishedProjectsRes
 export async function getPublishedProjects(): Promise<Project[]> {
   const result = await getPublishedProjectsResult();
   return result.status === "success" ? result.projects : [];
+}
+
+const projectDetailSelect = {
+  id: true,
+  title: true,
+  slug: true,
+  category: true,
+  shortDescription: true,
+  fullDescription: true,
+  liveUrl: true,
+  repositoryUrl: true,
+  tags: true,
+  seoTitle: true,
+  seoDescription: true,
+  publishedAt: true,
+  coverMedia: { select: { id: true, provider: true, secureUrl: true, altText: true } },
+  galleryImages: {
+    select: {
+      mediaId: true,
+      altText: true,
+      sortOrder: true,
+      media: { select: { provider: true, secureUrl: true } },
+    },
+    orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+  },
+} satisfies Prisma.ProjectSelect;
+
+/** Returns only published project details and never exposes private storage keys. */
+export async function getPublishedProjectBySlug(
+  slug: string,
+  db?: Pick<PrismaClient, "project">,
+): Promise<PublishedProjectDetail | null> {
+  if (!slug || slug.length > 80 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return null;
+
+  const project = await (db ?? getDb()).project.findFirst({
+    where: { slug, status: PublishStatus.PUBLISHED },
+    select: projectDetailSelect,
+  });
+  if (!project) return null;
+
+  const coverUrl = project.coverMedia ? mediaUrl(project.coverMedia, "public") : null;
+  return {
+    id: project.id,
+    slug: project.slug,
+    title: project.title,
+    category: project.category.trim() || "General",
+    shortDescription: project.shortDescription?.trim() ?? "",
+    fullDescription: project.fullDescription,
+    liveUrl: project.liveUrl,
+    repositoryUrl: project.repositoryUrl,
+    tags: project.tags,
+    seoTitle: project.seoTitle,
+    seoDescription: project.seoDescription,
+    publishedAt: project.publishedAt?.toISOString() ?? null,
+    cover: coverUrl ? {
+      src: coverUrl,
+      alt: project.coverMedia?.altText?.trim() || `${project.title} project cover`,
+      optimized: project.coverMedia?.provider === MediaProvider.NEON,
+    } : null,
+    gallery: project.galleryImages.flatMap((image) => {
+      const src = mediaUrl({ id: image.mediaId, ...image.media }, "public");
+      return src ? [{
+        src,
+        alt: image.altText?.trim() || `${project.title} project image`,
+        optimized: image.media.provider === MediaProvider.NEON,
+      }] : [];
+    }),
+  };
 }
 
 export async function listAdminProjects(input: ProjectListQuery = {}) {

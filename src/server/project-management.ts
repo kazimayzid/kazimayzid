@@ -47,6 +47,8 @@ function projectData(input: ProjectInput) {
     category: input.category,
     shortDescription: input.shortDescription,
     fullDescription: input.fullDescription,
+    seoTitle: input.seoTitle,
+    seoDescription: input.seoDescription,
     liveUrl: input.liveUrl,
     repositoryUrl: input.repositoryUrl,
     tags: input.tags,

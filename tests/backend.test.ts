@@ -9,6 +9,10 @@ import { getAdminEmails, getSingleAdminEmail, normalizeEmail, resolveAdminAccess
 import { rejectPublicSignup } from "../src/server/auth-routes";
 import { canRequestInitialPassword, getAdminAuthOrigin, getAllowlistedAdminEmail, getInitialOwnerSetupBlockReason, isInitialOwnerSetupAllowed } from "../src/server/initial-owner";
 import { projectInputSchema, slugifyProjectTitle } from "../src/lib/projects/schema";
+import { createProjectMetadata } from "../src/lib/projects/metadata";
+import type { PublishedProjectDetail } from "../src/lib/projects/types";
+import { getPublishedProjectBySlug } from "../src/server/project-data";
+import { MediaProvider, PublishStatus } from "../src/generated/prisma/client";
 import { defaultHeroSettings, heroSettingsUpdateSchema, parseHeroSettingValue, socialLinkInputSchema, socialPlatforms } from "../src/lib/hero-settings/schema";
 import { isPdfFile, isPrivateHeroCvStorageKey } from "../src/server/hero-cv";
 import { getCvDownloadName } from "../src/server/hero-settings";
@@ -1585,6 +1589,8 @@ test("project validation normalizes slugs, optional text, URLs, tags, and galler
     slug: "New-Project",
     shortDescription: "  A short summary  ",
     fullDescription: "",
+    seoTitle: "  Search title  ",
+    seoDescription: "  Search summary  ",
     liveUrl: "https://example.com/project",
     repositoryUrl: "",
     tags: [" React ", "React", "Tailwind"],
@@ -1599,6 +1605,8 @@ test("project validation normalizes slugs, optional text, URLs, tags, and galler
     assert.equal(valid.data.slug, "new-project");
     assert.equal(valid.data.shortDescription, "A short summary");
     assert.equal(valid.data.fullDescription, null);
+    assert.equal(valid.data.seoTitle, "Search title");
+    assert.equal(valid.data.seoDescription, "Search summary");
     assert.deepEqual(valid.data.tags, ["React", "Tailwind"]);
   }
   assert.equal(projectInputSchema.safeParse({
@@ -1625,6 +1633,133 @@ test("project validation normalizes slugs, optional text, URLs, tags, and galler
     coverMediaId: "image-1",
     galleryImages: [{ mediaId: "image-1", altText: "Same image" }],
   }).success, false);
+});
+
+test("published project detail lookup restricts status and maps the ordered gallery through public media URLs", async () => {
+  let queryWhere: unknown;
+  let querySelect: unknown;
+  const databaseProject = {
+    id: "project-1",
+    title: "Portfolio project",
+    slug: "portfolio-project",
+    category: "Web application",
+    shortDescription: "A short summary",
+    fullDescription: "First paragraph\n\nSecond paragraph",
+    liveUrl: "https://example.com",
+    repositoryUrl: null,
+    tags: ["Next.js", "Neon"],
+    seoTitle: "Search title",
+    seoDescription: "Search description",
+    publishedAt: new Date("2026-12-01T00:00:00.000Z"),
+    coverMedia: { id: "cover-1", provider: MediaProvider.NEON, secureUrl: "https://private.example/cover", altText: "Cover alt" },
+    galleryImages: [
+      { mediaId: "gallery-1", altText: "First gallery image", sortOrder: 0, media: { provider: MediaProvider.NEON, secureUrl: "https://private.example/one" } },
+      { mediaId: "gallery-2", altText: "Second gallery image", sortOrder: 1, media: { provider: MediaProvider.EXTERNAL, secureUrl: "https://images.example/two.webp" } },
+    ],
+  };
+  const db = {
+    project: {
+      findFirst: async (args: { where: { slug: string; status: string }; select: Record<string, unknown> }) => {
+        queryWhere = args.where;
+        querySelect = args.select;
+        return databaseProject;
+      },
+    },
+  } as unknown as Parameters<typeof getPublishedProjectBySlug>[1];
+
+  const project = await getPublishedProjectBySlug("portfolio-project", db);
+  assert.deepEqual(queryWhere, { slug: "portfolio-project", status: PublishStatus.PUBLISHED });
+  assert.ok(querySelect && typeof querySelect === "object");
+  const selected = querySelect as Record<string, unknown>;
+  for (const field of ["id", "title", "slug", "category", "shortDescription", "fullDescription", "liveUrl", "repositoryUrl", "tags", "seoTitle", "seoDescription", "publishedAt"]) {
+    assert.equal(selected[field], true);
+  }
+  assert.ok(selected.coverMedia && typeof selected.coverMedia === "object");
+  assert.ok(selected.galleryImages && typeof selected.galleryImages === "object");
+  assert.equal(project?.fullDescription, "First paragraph\n\nSecond paragraph");
+  assert.equal(project?.cover?.src, "/api/projects/media/cover-1");
+  assert.equal(project?.cover?.alt, "Cover alt");
+  assert.deepEqual(project?.gallery.map(({ alt }) => alt), ["First gallery image", "Second gallery image"]);
+  assert.deepEqual(project?.gallery.map(({ src }) => src), ["/api/projects/media/gallery-1", "https://images.example/two.webp"]);
+  assert.equal(project?.seoTitle, "Search title");
+});
+
+test("unpublished or missing project detail lookup returns not-found data without exposing it", async () => {
+  let queryWhere: unknown;
+  const db = {
+    project: {
+      findFirst: async (args: { where: { slug: string; status: string } }) => {
+        queryWhere = args.where;
+        return null;
+      },
+    },
+  } as unknown as Parameters<typeof getPublishedProjectBySlug>[1];
+  assert.equal(await getPublishedProjectBySlug("draft-project", db), null);
+  assert.deepEqual(queryWhere, { slug: "draft-project", status: PublishStatus.PUBLISHED });
+  assert.equal(await getPublishedProjectBySlug("invalid slug", db), null);
+});
+
+test("project metadata applies SEO overrides, fallbacks, Open Graph cover, and canonical URL", () => {
+  const project: PublishedProjectDetail = {
+    id: "project-1",
+    slug: "portfolio-project",
+    title: "Portfolio project",
+    category: "Web application",
+    shortDescription: "A short summary",
+    fullDescription: null,
+    tags: [],
+    liveUrl: null,
+    repositoryUrl: null,
+    seoTitle: "Search title",
+    seoDescription: "Search description",
+    publishedAt: null,
+    cover: { src: "/api/projects/media/cover-1", alt: "Cover alt", optimized: true },
+    gallery: [],
+  };
+  const metadata = createProjectMetadata(project, new URL("https://portfolio.example/"));
+  assert.equal(metadata.title, "Search title");
+  assert.equal(metadata.description, "Search description");
+  assert.equal(metadata.alternates?.canonical, "https://portfolio.example/projects/portfolio-project");
+  assert.deepEqual(metadata.openGraph?.images, [{ url: "https://portfolio.example/api/projects/media/cover-1", alt: "Cover alt" }]);
+
+  const fallback = createProjectMetadata({ ...project, seoTitle: null, seoDescription: null, cover: null });
+  assert.equal(fallback.title, project.title);
+  assert.equal(fallback.description, project.shortDescription);
+  assert.equal(fallback.alternates, undefined);
+  assert.equal(fallback.openGraph?.images, undefined);
+});
+
+test("project detail route and Admin SEO form preserve published-only and existing save flow", async () => {
+  const [page, form, management, mediaRoute] = await Promise.all([
+    readFile(new URL("../src/app/projects/[slug]/page.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/admin/projects/ProjectForm.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/server/project-management.ts", import.meta.url), "utf8"),
+    readFile(new URL("../src/app/api/projects/media/[id]/route.ts", import.meta.url), "utf8"),
+  ]);
+  assert.match(page, /generateMetadata/);
+  assert.match(page, /if \(!project\) notFound\(\)/);
+  assert.match(page, /fullDescription\?\.trim\(\) \|\| project\.shortDescription/);
+  assert.match(page, /project\.liveUrl/);
+  assert.match(page, /project\.repositoryUrl/);
+  assert.match(page, /project\.gallery\.length > 0/);
+  assert.match(page, /project\.tags\.length > 0/);
+  assert.match(form, /project\?\.seoTitle/);
+  assert.match(form, /project\?\.seoDescription/);
+  assert.match(form, /seoTitle,/);
+  assert.match(form, /seoDescription,/);
+  assert.match(management, /seoTitle: input\.seoTitle/);
+  assert.match(management, /seoDescription: input\.seoDescription/);
+  assert.match(mediaRoute, /getPublicProjectImage\(id\)/);
+});
+
+test("project listing adds a separate details link without wrapping external actions", async () => {
+  const listing = await readFile(new URL("../src/components/projects/Projects.tsx", import.meta.url), "utf8");
+  assert.match(listing, /href=\{`\/projects\/\$\{encodeURIComponent\(project\.slug\)\}`\}/);
+  assert.match(listing, /View Project Details/);
+  assert.match(listing, /project\.liveUrl && <a/);
+  assert.match(listing, /project\.githubUrl && <a/);
+  assert.match(listing, /<motion\.article/);
+  assert.doesNotMatch(listing, /<Link[^>]*className=\{styles\.card\}/);
 });
 
 test("Hero settings default to the requested fixed Projects and CV actions", () => {

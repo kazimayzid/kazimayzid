@@ -63,6 +63,10 @@
 .tags { display: flex; flex-wrap: wrap; gap: 7px; margin: 15px 0 0; padding: 0; list-style: none; }
 .tags li { border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--line)); border-radius: 999px; padding: 5px 9px; background: color-mix(in srgb, var(--accent) 7%, var(--surface-control)); color: var(--secondary-text); font-size: 10px; line-height: 1.2; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px 18px; margin-top: auto; padding-top: 19px; }
+.detailLink { display: inline-flex; min-height: 42px; align-items: center; gap: 8px; border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--glass-border)); border-radius: var(--radius-button); padding: 0 12px; background: color-mix(in srgb, var(--accent) 9%, var(--surface-control)); color: var(--text); font-size: 12px; text-decoration: none; transition: border-color .2s ease, background .2s ease, transform .2s ease; }
+.detailLink:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--accent) 62%, var(--glass-border)); background: color-mix(in srgb, var(--accent) 15%, var(--surface-control)); }
+.detailLink svg { color: var(--accent); transition: transform .2s ease; }
+.detailLink:hover svg { transform: translate(2px, -2px); }
 .actionLink { position: relative; display: inline-flex; min-height: 28px; align-items: center; gap: 6px; color: var(--text); font-size: 12px; text-decoration: none; }
 .actionLink::after { position: absolute; right: 0; bottom: 1px; left: 0; height: 1px; background: var(--accent); content: ""; transform: scaleX(0); transform-origin: left; transition: transform .24s ease; }
 .actionLink:hover::after,.actionLink:focus-visible::after { transform: scaleX(1); }
@@ -121,5 +125,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .browserMockup::after,.mockupChart i,.featured,.loadingCard span { animation: none; }
-  .card,.thumbnail,.coverImage,.actionLink::after,.actionLink svg:last-child,.moreProjects { transition: none; }
+  .card,.thumbnail,.coverImage,.actionLink::after,.actionLink svg:last-child,.detailLink,.detailLink svg,.moreProjects { transition: none; }
+  .detailLink:hover,.detailLink:hover svg { transform: none; }
 }

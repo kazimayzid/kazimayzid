@@ -76,6 +76,7 @@ function ProjectCard({ project, featured, reduceMotion, index }: { project: Proj
         {project.description && <p className={styles.description}>{project.description}</p>}
         {project.tags.length > 0 && <ul className={styles.tags} aria-label="Technologies used">{project.tags.map((tag, tagIndex) => <motion.li key={`${project.id}-${tag}`} initial={reduceMotion ? false : { opacity: 0, scale: 0.85 }} whileInView={{ opacity: 1, scale: 1 }} viewport={{ once: true }} transition={{ duration: reduceMotion ? 0 : 0.22, delay: reduceMotion ? 0 : 0.12 + tagIndex * 0.045 }}>{tag}</motion.li>)}</ul>}
         <div className={styles.actions}>
+          <Link href={`/projects/${encodeURIComponent(project.slug)}`} className={styles.detailLink} aria-label={`View full details for ${project.title}`}><span>View Project Details</span><ArrowUpRight size={16} aria-hidden="true" /></Link>
           {project.liveUrl && <a href={project.liveUrl} target="_blank" rel="noopener noreferrer" aria-label={`Open ${project.title} live demo in a new tab`} className={styles.actionLink}><span>Live demo</span><ArrowUpRight size={16} aria-hidden="true" /></a>}
           {project.githubUrl && <a href={project.githubUrl} target="_blank" rel="noopener noreferrer" aria-label={`Open ${project.title} GitHub repository in a new tab`} className={styles.actionLink}><Github size={15} aria-hidden="true" /><span>GitHub</span><ArrowUpRight size={15} aria-hidden="true" /></a>}
         </div>

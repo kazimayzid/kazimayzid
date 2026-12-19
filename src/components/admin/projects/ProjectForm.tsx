@@ -15,6 +15,8 @@ type InitialProject = {
   category: string;
   shortDescription: string | null;
   fullDescription: string | null;
+  seoTitle: string | null;
+  seoDescription: string | null;
   liveUrl: string | null;
   repositoryUrl: string | null;
   tags: string[];
@@ -36,6 +38,8 @@ export default function ProjectForm({ project }: Props) {
   const [slugEdited, setSlugEdited] = useState(Boolean(project));
   const [shortDescription, setShortDescription] = useState(project?.shortDescription ?? "");
   const [fullDescription, setFullDescription] = useState(project?.fullDescription ?? "");
+  const [seoTitle, setSeoTitle] = useState(project?.seoTitle ?? "");
+  const [seoDescription, setSeoDescription] = useState(project?.seoDescription ?? "");
   const [liveUrl, setLiveUrl] = useState(project?.liveUrl ?? "");
   const [repositoryUrl, setRepositoryUrl] = useState(project?.repositoryUrl ?? "");
   const [tags, setTags] = useState(project?.tags.join(", ") ?? "");
@@ -67,6 +71,8 @@ export default function ProjectForm({ project }: Props) {
       category,
       shortDescription,
       fullDescription,
+      seoTitle,
+      seoDescription,
       liveUrl,
       repositoryUrl,
       tags: tags.split(/[\n,]/).map((tag) => tag.trim()).filter(Boolean),
@@ -120,6 +126,21 @@ export default function ProjectForm({ project }: Props) {
           </label>
           <label className="block text-xs text-cyan-50 md:col-span-2">Full description
             <textarea className="hud-input mt-2 min-h-40 resize-y" maxLength={10_000} value={fullDescription} onChange={(event) => setFullDescription(event.target.value)} />
+          </label>
+        </div>
+      </section>
+
+      <section className="border-t hud-border-subtle pt-6">
+        <h2 className="hud-display text-xs">SEARCH & SOCIAL PREVIEW</h2>
+        <p className="hud-muted mt-2 text-sm">Optional metadata for search results and link previews. Leave blank to use the project title and short description.</p>
+        <div className="mt-4 grid gap-4">
+          <label className="block text-xs text-cyan-50">SEO title
+            <input className="hud-input mt-2" maxLength={70} value={seoTitle} onChange={(event) => setSeoTitle(event.target.value)} placeholder="Uses project title when empty" />
+            <span className="hud-muted mt-1 block">Up to 70 characters.</span>
+          </label>
+          <label className="block text-xs text-cyan-50">SEO description
+            <textarea className="hud-input mt-2 min-h-24 resize-y" maxLength={320} value={seoDescription} onChange={(event) => setSeoDescription(event.target.value)} placeholder="Uses the short description when empty" />
+            <span className="hud-muted mt-1 block">Up to 320 characters.</span>
           </label>
         </div>
       </section>

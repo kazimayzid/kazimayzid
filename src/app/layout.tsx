@@ -4,6 +4,7 @@ import Script from "next/script";
 import "aos/dist/aos.css";
 import "../index.css";
 import AOSInitializer from "../components/aos/AOSInitializer";
+import { getPublicSiteUrl } from "@/lib/site-url";
 
 const outfit = Outfit({
   subsets: ["latin"],
@@ -21,6 +22,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
+  metadataBase: getPublicSiteUrl(),
   title: "Kazi Mayzid | Full Stack Developer",
   description:
     "Portfolio of Kazi Mayzid, a developer building modern and responsive web applications.",

@@ -30,6 +30,8 @@ export const projectInputSchema = z.object({
   category: z.string().trim().min(1, "Category is required.").max(60).default("General"),
   shortDescription: nullableText(500),
   fullDescription: nullableText(10_000),
+  seoTitle: nullableText(70),
+  seoDescription: nullableText(320),
   liveUrl: nullableHttpUrl,
   repositoryUrl: nullableHttpUrl,
   tags: z.array(z.string().trim().min(1).max(40)).max(30).transform((values) => [...new Set(values)]),
