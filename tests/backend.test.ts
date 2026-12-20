@@ -1361,16 +1361,20 @@ test("theme bootstrap is external, pre-interactive, and preserves stored/system 
 test("portfolio fonts are bundled locally with existing family variables and weights", async () => {
   const layout = await readFile(new URL("../src/app/layout.tsx", import.meta.url), "utf8");
   const globalCss = await readFile(new URL("../src/index.css", import.meta.url), "utf8");
-  const fontCss = await readFile(new URL("../src/fonts.css", import.meta.url), "utf8");
+  const outfitCss = await readFile(new URL("../node_modules/@fontsource-variable/outfit/wght.css", import.meta.url), "utf8");
+  const interCss = await readFile(new URL("../node_modules/@fontsource-variable/inter/wght.css", import.meta.url), "utf8");
   const adminCss = await readFile(new URL("../src/app/admin/hud.css", import.meta.url), "utf8");
 
   assert.doesNotMatch(layout, /next\/font\/google/);
-  assert.match(globalCss, /@import "\.\/fonts\.css"/);
-  assert.match(fontCss, /@fontsource-variable\/outfit\/files\/outfit-latin-wght-normal\.woff2/);
-  assert.match(fontCss, /@fontsource-variable\/inter\/files\/inter-latin-wght-normal\.woff2/);
-  assert.equal((fontCss.match(/@font-face/g) ?? []).length, 2);
-  assert.equal((fontCss.match(/font-display:\s*swap/g) ?? []).length, 2);
-  assert.equal((fontCss.match(/font-weight:\s*100 900/g) ?? []).length, 2);
+  assert.match(layout, /@fontsource-variable\/outfit\/wght\.css/);
+  assert.match(layout, /@fontsource-variable\/inter\/wght\.css/);
+  assert.doesNotMatch(globalCss, /fonts\.css|@fontsource-variable\/(?:outfit|inter)\/files/);
+  assert.match(outfitCss, /url\(\.\/files\/outfit-latin-wght-normal\.woff2\)/);
+  assert.match(interCss, /url\(\.\/files\/inter-latin-wght-normal\.woff2\)/);
+  assert.equal((outfitCss.match(/font-display:\s*swap/g) ?? []).length, 2);
+  assert.equal((interCss.match(/font-display:\s*swap/g) ?? []).length, 7);
+  assert.equal((outfitCss.match(/font-weight:\s*100 900/g) ?? []).length, 2);
+  assert.equal((interCss.match(/font-weight:\s*100 900/g) ?? []).length, 7);
   assert.match(globalCss, /--font-outfit:\s*"Outfit Variable",/);
   assert.match(globalCss, /--font-inter-local:\s*"Inter Variable",/);
   assert.match(globalCss, /--public-font-display:\s*var\(--font-outfit\)/);

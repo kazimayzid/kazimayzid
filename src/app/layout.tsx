@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import "aos/dist/aos.css";
+import "@fontsource-variable/outfit/wght.css";
+import "@fontsource-variable/inter/wght.css";
 import "../index.css";
 import AOSInitializer from "../components/aos/AOSInitializer";
 import { getPublicSiteUrl } from "@/lib/site-url";

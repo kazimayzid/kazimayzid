@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import "./fonts.css";
 @import "lenis/dist/lenis.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
