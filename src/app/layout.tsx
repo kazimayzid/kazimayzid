@@ -4,6 +4,7 @@ import "../index.css";
 import AOSInitializer from "../components/aos/AOSInitializer";
 import { getPublicSiteUrl } from "@/lib/site-url";
 import ThemeScript from "@/components/theme/ThemeScript";
+import NavigationLoadingProvider from "@/components/navigation-loading/NavigationLoadingProvider";
 
 export const metadata: Metadata = {
   metadataBase: getPublicSiteUrl(),
@@ -27,7 +28,7 @@ export default function RootLayout({
       <body>
         <ThemeScript />
         <AOSInitializer />
-        {children}
+        <NavigationLoadingProvider>{children}</NavigationLoadingProvider>
       </body>
     </html>
   );

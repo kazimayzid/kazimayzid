@@ -7,6 +7,7 @@ import PublicHudBackground from "@/components/background/PublicHudBackground";
 import PublicLenisRoot from "@/components/scroll/PublicLenisRoot";
 import PublicScrollProgress from "@/components/scroll/PublicScrollProgress";
 import styles from "@/components/projects/ProjectDetails.module.css";
+import NavigationPageReady from "@/components/navigation-loading/NavigationPageReady";
 
 export default function ProjectDetailsError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return <PublicLenisRoot>
@@ -27,5 +28,6 @@ export default function ProjectDetailsError({ reset }: { error: Error & { digest
         <Footer />
       </div>
     </main>
+    <NavigationPageReady />
   </PublicLenisRoot>;
 }

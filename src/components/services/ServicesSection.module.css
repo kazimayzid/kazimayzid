@@ -1,0 +1,67 @@
+.serviceGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 15px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.serviceGrid > li { min-width: 0; }
+.serviceGrid :global(.service-card) { height: 100%; }
+.serviceGrid :global(.service-description) { min-height: 3.6em; }
+.serviceGrid :global(.service-explore) { min-height: 44px; margin-top: auto; padding: 0 16px; font-size: 12px; font-weight: 600; text-decoration: none; }
+.serviceGrid :global(.service-explore):active { background: var(--active-surface); transform: translateY(0) scale(.98); }
+.emptyState { margin: 0 auto; max-width: 42rem; border: 1px dashed var(--line); border-radius: var(--radius-card); padding: 22px; color: var(--mute); text-align: center; }
+
+.serviceSupporting { margin-top: clamp(30px, 5vw, 56px); }
+.serviceSupporting h3 { text-align: center; }
+.serviceSupportingList { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px; margin: 16px 0 0; padding: 0; list-style: none; }
+.serviceSupportingList li { border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; color: var(--secondary-text); font-size: 12px; }
+
+.cta { display: flex; max-width: 1120px; align-items: center; justify-content: space-between; gap: 24px; margin: clamp(34px, 5vw, 60px) auto 0; border: 1px solid var(--glass-border); border-radius: var(--radius-card); background: var(--glass-surface); padding: clamp(20px, 3vw, 32px); box-shadow: var(--shadow-surface); }
+.cta h3 { margin: 0; color: var(--text); font-size: clamp(19px, 2.4vw, 25px); font-weight: 500; }
+.cta p { margin: 8px 0 0; color: var(--mute); font-size: 13px; line-height: 1.65; }
+.ctaActions { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 10px; }
+.ctaActions a { min-height: 42px; padding: 0 15px; font-size: 12px; text-decoration: none; }
+
+.dialog { box-sizing: border-box; display: flex; width: min(760px, calc(100vw - 24px)); max-width: none; max-height: min(88dvh, 900px); flex-direction: column; margin: auto; overflow: hidden; overscroll-behavior: contain; border: 1px solid var(--glass-border); border-radius: var(--radius-card); background: var(--elevated-background); color: var(--text); box-shadow: var(--shadow-surface); padding: 0; }
+.dialog::backdrop { background: color-mix(in srgb, var(--page-background) 68%, transparent); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+.dialogContent { box-sizing: border-box; min-height: 0; max-height: min(88dvh, 900px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; padding: clamp(18px, 4vw, 34px); }
+.dialogHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; border-bottom: 1px solid var(--line); padding-bottom: 22px; }
+.dialogTitleGroup { min-width: 0; }
+.dialogTitleGroup :global(.section-kicker) { text-align: left; }
+.dialogTitleGroup :global(.section-title) { overflow-wrap: anywhere; font-size: clamp(25px, 4vw, 36px); text-align: left; }
+.dialogTitleGroup :global(.section-subtitle) { margin-left: 0; text-align: left; }
+.closeButton { display: grid; width: 44px; height: 44px; flex: 0 0 auto; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: var(--surface-control); color: var(--text); font-size: 28px; line-height: 1; cursor: pointer; }
+.closeButton:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+.detailSection { margin-top: 22px; }
+.detailSection h3 { margin: 0 0 10px; color: var(--text); font-size: 15px; font-weight: 600; }
+.detailSection p { margin: 0; color: var(--secondary-text); font-size: 14px; line-height: 1.75; white-space: pre-line; overflow-wrap: anywhere; }
+.detailSection ul { display: grid; gap: 8px; margin: 0; padding-left: 19px; color: var(--secondary-text); font-size: 13px; line-height: 1.7; }
+.projectList { padding: 0 !important; list-style: none; }
+.projectList li { border: 1px solid var(--line); border-radius: 12px; background: var(--surface-control); padding: 14px; }
+.projectList strong { color: var(--text); font-size: 13px; }
+.projectLinks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.projectLinks a { display: inline-flex; min-height: 36px; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: var(--radius-button); padding: 0 12px; color: var(--secondary-text); font-size: 12px; font-weight: 600; text-decoration: none; transition: color .2s ease, background-color .2s ease, border-color .2s ease, transform .2s ease; }
+.projectLinks .projectLinkPrimary { border-color: color-mix(in srgb, var(--accent) 52%, var(--line)); background: color-mix(in srgb, var(--accent) 15%, var(--surface-control)); color: var(--text); }
+.projectLinks .projectLinkSecondary { background: var(--surface-control); }
+.projectLinks a:hover { border-color: var(--accent); background: var(--hover-surface); color: var(--text); transform: translateY(-1px); }
+.projectLinks a:active { background: var(--active-surface); transform: translateY(0) scale(.98); }
+.projectLinks a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+.dialogFooter { display: flex; justify-content: flex-end; margin-top: 25px; border-top: 1px solid var(--line); padding-top: 18px; }
+.dialogFooter a { min-height: 48px; padding: 0 18px; font-weight: 600; text-decoration: none; }
+.dialogFooter a:active { background: var(--active-surface); transform: translateY(0) scale(.98); }
+
+@media (min-width: 640px) { .serviceGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .serviceGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  .cta { align-items: stretch; flex-direction: column; }
+  .ctaActions a { flex: 1 1 auto; }
+  .dialogFooter a { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .serviceGrid :global(.service-card) { transition: none; }
+  .projectLinks a { transition: none; }
+}

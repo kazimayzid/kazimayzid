@@ -25,6 +25,8 @@ export interface NetworkBackgroundProps {
   pointerRadius?: number;
   /** true: covers the screen (fixed); false: fills its positioned parent. */
   fixed?: boolean;
+  /** Pause this canvas while the global navigation overlay owns the network animation. */
+  pauseWhenNavigationLoading?: boolean;
   className?: string;
 }
 
@@ -47,6 +49,7 @@ export default function NetworkBackground({
   interactive = true,
   pointerRadius = 170,
   fixed = false,
+  pauseWhenNavigationLoading = true,
   className = "",
 }: NetworkBackgroundProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -62,6 +65,7 @@ export default function NetworkBackground({
     let frame = 0;
     let last = 0;
     let visible = true;
+    let navigationPaused = pauseWhenNavigationLoading && document.documentElement.hasAttribute("data-navigation-loading");
     let activeColor = colorRgb;
     const pointer = { x: -9999, y: -9999 };
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -165,7 +169,7 @@ export default function NetworkBackground({
 
     const start = () => {
       cancelAnimationFrame(frame);
-      if (motion.matches || !visible) return;
+      if (motion.matches || !visible || navigationPaused) return;
       last = performance.now();
       frame = requestAnimationFrame(loop);
     };
@@ -179,6 +183,11 @@ export default function NetworkBackground({
         cancelAnimationFrame(frame);
         draw();
       } else start();
+    };
+    const onNavigationState = () => {
+      navigationPaused = pauseWhenNavigationLoading && document.documentElement.hasAttribute("data-navigation-loading");
+      if (navigationPaused) cancelAnimationFrame(frame);
+      else start();
     };
     const onPointerMove = (event: PointerEvent) => {
       const box = canvas.getBoundingClientRect();
@@ -202,6 +211,8 @@ export default function NetworkBackground({
     visibilityObserver.observe(canvas);
     const themeObserver = new MutationObserver(updateTheme);
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    const navigationObserver = new MutationObserver(onNavigationState);
+    navigationObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-navigation-loading"] });
     motion.addEventListener("change", onMotionChange);
     if (interactive) {
       window.addEventListener("pointermove", onPointerMove, { passive: true });
@@ -213,11 +224,12 @@ export default function NetworkBackground({
       resizeObserver.disconnect();
       visibilityObserver.disconnect();
       themeObserver.disconnect();
+      navigationObserver.disconnect();
       motion.removeEventListener("change", onMotionChange);
       window.removeEventListener("pointermove", onPointerMove);
       document.documentElement.removeEventListener("pointerleave", onPointerLeave);
     };
-  }, [colorRgb, lightColorRgb, density, maxParticles, linkDistance, speed, dotSize, linkOpacity, interactive, pointerRadius]);
+  }, [colorRgb, lightColorRgb, density, maxParticles, linkDistance, speed, dotSize, linkOpacity, interactive, pointerRadius, pauseWhenNavigationLoading]);
 
   return (
     <canvas

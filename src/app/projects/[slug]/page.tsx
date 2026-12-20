@@ -19,6 +19,7 @@ import { createProjectStructuredData, serializeProjectStructuredData } from "@/l
 import { getPublicSiteUrl } from "@/lib/site-url";
 import { getPublishedProjectBySlug, getPublishedProjectNavigation } from "@/server/project-data";
 import styles from "@/components/projects/ProjectDetails.module.css";
+import NavigationPageReady from "@/components/navigation-loading/NavigationPageReady";
 
 export const dynamic = "force-dynamic";
 
@@ -87,6 +88,7 @@ export default async function ProjectDetailsPage({ params }: PageProps) {
         </div>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeProjectStructuredData(structuredData) }} />
       </main>
+      <NavigationPageReady />
     </PublicLenisRoot>
   );
 }

@@ -11,7 +11,7 @@ export type AdminNavigationItem = {
 export const adminNavigation: readonly AdminNavigationItem[] = [
   { label: "Overview", shortLabel: "DASH", icon: LayoutDashboard, href: "/admin/dashboard", active: true },
   { label: "Projects", shortLabel: "PROJECT", icon: BriefcaseBusiness, href: "/admin/projects", active: true },
-  { label: "Services", shortLabel: "SERVICE", icon: Wrench, href: "", active: false },
+  { label: "Services", shortLabel: "SERVICE", icon: Wrench, href: "/admin/services", active: true },
   { label: "Skills", shortLabel: "SKILLS", icon: Sparkles, href: "", active: false },
   { label: "Blog", shortLabel: "BLOG", icon: FileText, href: "", active: false },
   { label: "Resume", shortLabel: "RESUME", icon: Archive, href: "", active: false },
@@ -26,6 +26,7 @@ export const adminNavigation: readonly AdminNavigationItem[] = [
 export function isAdminNavigationItemActive(href: string, pathname: string) {
   return pathname === href || (href === "/admin/projects" && pathname.startsWith("/admin/projects/")) ||
     (href === "/admin/messages" && pathname.startsWith("/admin/messages/")) ||
+    (href === "/admin/services" && pathname.startsWith("/admin/services/")) ||
     (href === "/admin/settings/hero" && pathname.startsWith("/admin/settings/hero/")) ||
     (href === "/admin/settings/about" && pathname.startsWith("/admin/settings/about/"));
 }

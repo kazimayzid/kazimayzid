@@ -38,7 +38,169 @@ import {
 import type { ContactMessageDetails, ContactMessageListResult } from "../src/lib/contact/messages";
 import { handleContactPost } from "../src/server/contact-api";
 import { CONTACT_SUBMISSION_LIMIT, CONTACT_SUBMISSION_WINDOW_MS, ContactPersistenceFailure, submitContactMessage } from "../src/server/contact-submission";
-import type { PrismaClient } from "../src/generated/prisma/client";
+import type { Prisma, PrismaClient } from "../src/generated/prisma/client";
+import { mapServiceRecord, safeServiceExternalUrl, type ServiceRecord } from "../src/lib/services-data";
+import { serviceInputSchema, slugifyServiceTitle } from "../src/lib/service-schema";
+import { mergeServiceFeatures } from "../src/server/service-management";
+import {
+  getInternalNavigationTarget,
+  getNavigationRouteKey,
+  navigationProgressAt,
+  shouldCompleteNavigation,
+} from "../src/components/navigation-loading/navigation-loading.logic";
+
+test("navigation loader starts only for same-origin public page transitions", () => {
+  const currentHref = "https://portfolio.example/projects#gallery";
+  assert.equal(getInternalNavigationTarget({ currentHref, href: "/projects/demo" }), "/projects/demo");
+  assert.equal(getInternalNavigationTarget({ currentHref, href: "https://portfolio.example/projects?category=web" }), "/projects?category=web");
+  assert.equal(getInternalNavigationTarget({ currentHref, href: "https://other.example/projects" }), null);
+  assert.equal(getInternalNavigationTarget({ currentHref, href: "mailto:owner@example.com" }), null);
+  assert.equal(getInternalNavigationTarget({ currentHref, href: "tel:+8801234567890" }), null);
+  assert.equal(getInternalNavigationTarget({ currentHref, href: "https://portfolio.example/projects#details" }), null);
+  assert.equal(getInternalNavigationTarget({ currentHref, href: "https://portfolio.example/projects" }), null);
+  assert.equal(getInternalNavigationTarget({ currentHref, href: "/projects/demo", target: "_blank" }), null);
+  assert.equal(getInternalNavigationTarget({ currentHref, href: "/projects/demo", target: "_self" }), "/projects/demo");
+  assert.equal(getInternalNavigationTarget({ currentHref, href: "/projects/demo", download: true }), null);
+  assert.equal(getInternalNavigationTarget({ currentHref, href: "/projects/demo", defaultPrevented: true }), null);
+  for (const key of ["button", "metaKey", "ctrlKey", "shiftKey", "altKey"] as const) {
+    assert.equal(getInternalNavigationTarget({ currentHref, href: "/projects/demo", [key]: key === "button" ? 1 : true }), null);
+  }
+  assert.equal(getInternalNavigationTarget({ currentHref, href: "/admin/projects" }), null);
+  assert.equal(getInternalNavigationTarget({ currentHref: "https://portfolio.example/admin/login", href: "/projects" }), null);
+});
+
+test("navigation route keys preserve query changes and ignore hash-only changes", () => {
+  assert.equal(getNavigationRouteKey("https://portfolio.example/projects?a=1#top"), "/projects?a=1");
+  assert.equal(getNavigationRouteKey("/projects#gallery", "https://portfolio.example/projects#top"), "/projects");
+});
+
+test("navigation progress starts at zero, advances with elapsed wait, and caps before readiness", () => {
+  const quick = navigationProgressAt(350);
+  const twoSeconds = navigationProgressAt(2_000);
+  const longWait = navigationProgressAt(12_000);
+  assert.equal(navigationProgressAt(0), 0);
+  assert.ok(quick > 0 && quick < 0.5);
+  assert.ok(twoSeconds > 0.85 && twoSeconds < 0.9);
+  assert.ok(longWait > twoSeconds && longWait < 0.96);
+  assert.ok(Math.abs(navigationProgressAt(120_000) - 0.96) < 0.000001);
+});
+
+test("destination commits complete only the active navigation, not its source or stale route", () => {
+  const session = {
+    sourceRoute: "/projects",
+    targetRoute: "/projects/current",
+    supersededRoutes: ["/projects/older"],
+  };
+  assert.equal(shouldCompleteNavigation(session, "/projects/current"), true);
+  assert.equal(shouldCompleteNavigation(session, "/projects/redirected"), true);
+  assert.equal(shouldCompleteNavigation(session, "/projects"), false);
+  assert.equal(shouldCompleteNavigation(session, "/projects/older"), false);
+});
+
+test("navigation overlay uses the Navbar wordmark and has reduced-motion and cancellation safeguards", async () => {
+  const [navbar, fill, provider] = await Promise.all([
+    readFile(new URL("../src/components/navbar/NavbarBrand.jsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/navigation-loading/LoadingFillLogo.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/navigation-loading/NavigationLoadingProvider.tsx", import.meta.url), "utf8"),
+  ]);
+  assert.match(navbar, /KAZI MAYZID/);
+  assert.match(navbar, /FULL STACK DEVELOPER/);
+  assert.match(fill, /import NavbarBrand from "@\/components\/navbar\/NavbarBrand"/);
+  assert.match(fill, /useReducedMotion/);
+  assert.match(fill, /progress\.set\(0\.36\)/);
+  assert.match(provider, /addEventListener\("popstate"/);
+  assert.match(provider, /NAVIGATION_TIMEOUT_MS = 45_000/);
+});
+
+test("service data maps existing Prisma fields into a public contract and hides unsafe links", () => {
+  const record = {
+    id: "service-1",
+    title: "Web Application Development",
+    slug: "web-application-development",
+    shortDescription: "Responsive web applications.",
+    fullDescription: "Existing service offer text.",
+    icon: "code",
+    features: {
+      problems: ["Slow workflows", 3],
+      deliverables: ["Application", "Documentation"],
+      projects: [
+        { name: "Portfolio project", liveUrl: "https://portfolio.example/", repoUrl: "javascript:alert(1)" },
+        { name: "Invalid item", liveUrl: "https://safe.example/path", note: "Validated" },
+      ],
+      technologies: ["Next.js", "Neon"],
+    },
+    featured: true,
+    status: "PUBLISHED",
+    sortOrder: 20,
+  } satisfies ServiceRecord;
+  const service = mapServiceRecord(record);
+  assert.equal(service.tier, "core");
+  assert.equal(service.visible, true);
+  assert.equal(service.order, 20);
+  assert.deepEqual(service.detail.problems, ["Slow workflows"]);
+  assert.deepEqual(service.detail.deliverables, ["Application", "Documentation"]);
+  assert.deepEqual(service.detail.projects, [
+    { name: "Portfolio project", liveUrl: "https://portfolio.example/" },
+    { name: "Invalid item", liveUrl: "https://safe.example/path", note: "Validated" },
+  ]);
+  assert.equal(safeServiceExternalUrl("http://unsafe.example"), undefined);
+  assert.equal(safeServiceExternalUrl("https://user:password@safe.example"), undefined);
+});
+
+test("service management accepts typed fields, maps display tiers safely, and preserves legacy JSON details", () => {
+  const input = {
+    title: "Service Design",
+    slug: "service-design",
+    summary: "A concise summary.",
+    icon: "layers",
+    tier: "supporting",
+    status: "DRAFT",
+    order: 30,
+    detail: { offer: "", problems: [], deliverables: [], projects: [], technologies: [] },
+  };
+  const parsed = serviceInputSchema.safeParse(input);
+  assert.equal(parsed.success, true);
+  assert.equal(slugifyServiceTitle("Service Design"), "service-design");
+  assert.equal(serviceInputSchema.safeParse({ ...input, slug: "Bad Slug" }).success, false);
+  assert.equal(serviceInputSchema.safeParse({ ...input, detail: { ...input.detail, projects: [{ name: "Example", liveUrl: "javascript:alert(1)" }] } }).success, false);
+  if (!parsed.success) return;
+
+  const merged = mergeServiceFeatures(parsed.data, { customExistingField: "keep", problems: ["prior data"] });
+  const mergedObject = merged as Prisma.InputJsonObject;
+  assert.equal(mergedObject.customExistingField, "keep");
+  assert.deepEqual(mergedObject.problems, []);
+  const legacy = mergeServiceFeatures(parsed.data, ["Existing feature"]);
+  assert.deepEqual((legacy as Prisma.InputJsonObject).legacyFeatures, ["Existing feature"]);
+});
+
+test("public and Admin service flows use Neon rows and the existing owner request guard", async () => {
+  const [data, publicSection, dialog, route, styles, globalStyles] = await Promise.all([
+    readFile(new URL("../src/lib/services.ts", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/services/ServicesSection.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/services/ServiceDialog.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/app/api/admin/services/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/services/ServicesSection.module.css", import.meta.url), "utf8"),
+    readFile(new URL("../src/index.css", import.meta.url), "utf8"),
+  ]);
+  assert.match(data, /where: \{ status: PublishStatus\.PUBLISHED \}/);
+  assert.match(data, /orderBy: sortOrder\(\)/);
+  assert.match(publicSection, /getServices\(\)/);
+  assert.match(dialog, /showModal\(\)/);
+  assert.match(dialog, /event\.target === event\.currentTarget/);
+  assert.match(dialog, /if \(!dialog\.open\) dialog\.showModal\(\)/);
+  assert.doesNotMatch(dialog, /return \(\) => \{[\s\S]*?dialog\.close\(\)/);
+  assert.match(dialog, /restoreFocusRef\.current = false/);
+  assert.match(dialog, /lenis\?\.scrollTo\("#contact"\)/);
+  assert.match(dialog, /data-lenis-prevent/);
+  assert.ok(dialog.indexOf('title="Technologies"') < dialog.indexOf("Relevant projects"));
+  assert.match(styles, /\.dialog\s*\{[^}]*border-radius:\s*var\(--radius-card\)/);
+  assert.match(styles, /\.dialog\s*\{[^}]*overflow:\s*hidden/);
+  assert.match(styles, /\.dialogContent\s*\{[^}]*overflow-y:\s*auto[^}]*overscroll-behavior:\s*contain/);
+  assert.match(globalStyles, /html:has\(\.portfolio-site\)\s*\{[^}]*scrollbar-color:/);
+  assert.match(globalStyles, /::-webkit-scrollbar-thumb:hover/);
+  assert.match(route, /isSameOriginMutation\(request\)/);
+  assert.match(route, /getAdminAccess\(\)/);
+});
 
 const validContactSubmission = {
   name: "Kazi Mayzid",

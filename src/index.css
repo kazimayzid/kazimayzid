@@ -7,6 +7,47 @@
 :root {
   --font-outfit: "Outfit Variable", "Segoe UI", system-ui, sans-serif;
   --font-inter-local: "Inter Variable", Arial, "Noto Sans Bengali", sans-serif;
+  --public-scrollbar-track: color-mix(in srgb, #03060d 92%, #93a4bd);
+  --public-scrollbar-thumb: color-mix(in srgb, #93a4bd 68%, #03060d);
+  --public-scrollbar-thumb-hover: color-mix(in srgb, #c2d9f5 82%, #03060d);
+}
+
+html[data-theme="light"] {
+  --public-scrollbar-track: color-mix(in srgb, #e8eef5 92%, #586b84);
+  --public-scrollbar-thumb: color-mix(in srgb, #586b84 58%, #e8eef5);
+  --public-scrollbar-thumb-hover: color-mix(in srgb, #416b9c 72%, #e8eef5);
+}
+
+html:has(.portfolio-site) {
+  scrollbar-color: var(--public-scrollbar-thumb) var(--public-scrollbar-track);
+  scrollbar-width: thin;
+}
+
+html:has(.portfolio-site)::-webkit-scrollbar,
+.portfolio-site::-webkit-scrollbar,
+.portfolio-site :where(*)::-webkit-scrollbar { width: 8px; height: 8px; }
+
+html:has(.portfolio-site)::-webkit-scrollbar-track,
+.portfolio-site::-webkit-scrollbar-track,
+.portfolio-site :where(*)::-webkit-scrollbar-track { background: var(--public-scrollbar-track); }
+
+html:has(.portfolio-site)::-webkit-scrollbar-thumb,
+.portfolio-site::-webkit-scrollbar-thumb,
+.portfolio-site :where(*)::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: var(--public-scrollbar-thumb);
+  background-clip: padding-box;
+}
+
+html:has(.portfolio-site)::-webkit-scrollbar-thumb:hover,
+.portfolio-site::-webkit-scrollbar-thumb:hover,
+.portfolio-site :where(*)::-webkit-scrollbar-thumb:hover { background: var(--public-scrollbar-thumb-hover); background-clip: padding-box; }
+
+.portfolio-site,
+.portfolio-site :where(*) {
+  scrollbar-color: var(--public-scrollbar-thumb) var(--public-scrollbar-track);
+  scrollbar-width: thin;
 }
 
 @theme {

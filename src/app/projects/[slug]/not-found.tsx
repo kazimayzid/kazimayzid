@@ -5,6 +5,7 @@ import PublicHudBackground from "@/components/background/PublicHudBackground";
 import PublicLenisRoot from "@/components/scroll/PublicLenisRoot";
 import PublicScrollProgress from "@/components/scroll/PublicScrollProgress";
 import styles from "@/components/projects/ProjectDetails.module.css";
+import NavigationPageReady from "@/components/navigation-loading/NavigationPageReady";
 
 export default function ProjectNotFound() {
   return <PublicLenisRoot>
@@ -22,5 +23,6 @@ export default function ProjectNotFound() {
         <Footer />
       </div>
     </main>
+    <NavigationPageReady />
   </PublicLenisRoot>;
 }

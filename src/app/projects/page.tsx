@@ -6,6 +6,7 @@ import PublicLenisRoot from "@/components/scroll/PublicLenisRoot";
 import PublicScrollProgress from "@/components/scroll/PublicScrollProgress";
 import Projects from "@/components/projects/Projects";
 import { getPublishedProjectsResult } from "@/server/project-data";
+import NavigationPageReady from "@/components/navigation-loading/NavigationPageReady";
 
 export const metadata: Metadata = {
   title: "All Projects | Kazi Mayzid",
@@ -31,6 +32,7 @@ export default async function ProjectsPage({
           <Footer />
         </div>
       </main>
+      <NavigationPageReady />
     </PublicLenisRoot>
   );
 }

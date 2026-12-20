@@ -7,13 +7,14 @@ import ProjectsSection from "@/components/projects/ProjectsSection";
 import ProjectsLoading from "@/components/projects/ProjectsLoading";
 import { Suspense } from "react";
 import Scroll from "../components/scroll/Scroll";
-import Services from "../components/services/Services";
+import ServicesSection from "@/components/services/ServicesSection";
 import PublicHudBackground from "../components/background/PublicHudBackground";
 import { getPublicHeroSettings } from "@/server/hero-settings";
 import { getPublicAboutContent } from "@/server/about-content";
 import PublicLenisRoot from "@/components/scroll/PublicLenisRoot";
 import PublicScrollProgress from "@/components/scroll/PublicScrollProgress";
 import FloatingContactLinks from "@/components/contactMe/FloatingContactLinks";
+import NavigationPageReady from "@/components/navigation-loading/NavigationPageReady";
 
 export const dynamic = "force-dynamic";
 
@@ -34,11 +35,12 @@ export default async function HomePage() {
           <About content={aboutContent} />
           <Scroll />
           <Suspense fallback={<ProjectsLoading />}><ProjectsSection /></Suspense>
-          <Services />
+          <ServicesSection />
           <ContactMe socialLinks={heroSettings.socialLinks} />
           <Footer />
         </div>
       </main>
+      <NavigationPageReady />
     </PublicLenisRoot>
   );
 }

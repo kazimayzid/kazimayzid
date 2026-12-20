@@ -4,10 +4,11 @@ import { ArcReactor, DashboardShell, GlassHUDCard } from "@/components/admin/Adm
 import Link from "next/link";
 import { getProjectSummary } from "@/server/project-data";
 import { getContactMessageOverview } from "@/server/contact-messages";
+import { getPublishedServiceCount } from "@/lib/services";
 
 const emptyModules = [
   { title: "Total Projects", icon: BriefcaseBusiness, description: "Project management is not available yet." },
-  { title: "Active Services", icon: Wrench, description: "Service data will appear when this module is implemented." },
+  { title: "Active Services", icon: Wrench, description: "Published services shown on the public portfolio." },
   { title: "Technical Skills", icon: Activity, description: "Skill data is not connected yet." },
   { title: "Published Articles", icon: BookOpenText, description: "Publishing data is not connected yet." },
   { title: "New Messages", icon: MessageSquare, description: "Unread contact messages waiting in the inbox." },
@@ -18,6 +19,7 @@ export default async function AdminDashboardPage() {
   const admin = await requireAdmin();
   const projectSummary = await getProjectSummary().catch(() => null);
   const messageSummary = await getContactMessageOverview().catch(() => null);
+  const serviceCount = await getPublishedServiceCount().catch(() => null);
   return (
     <DashboardShell email={admin.email} newMessageCount={messageSummary?.newMessages}>
       <main className="mx-auto max-w-6xl pt-7">
@@ -26,7 +28,7 @@ export default async function AdminDashboardPage() {
           <div className="hidden sm:block"><ArcReactor /></div>
         </section>
         <div className="mb-3 flex items-center justify-between"><h2 className="hud-display text-xs">PORTFOLIO MODULES</h2><span className="hud-muted text-xs">Data availability</span></div>
-        <div className="hud-card-grid">{emptyModules.map(({ title, icon: Icon, description }) => <GlassHUDCard key={title} className="hud-metric"><div className="flex items-start justify-between"><div><p className="hud-muted text-sm font-semibold">{title}</p>{title === "Total Projects" ? <p className="hud-display mt-4 text-sm text-cyan-100">{projectSummary ? projectSummary.total : "UNAVAILABLE"}</p> : title === "New Messages" ? <p className="hud-display mt-4 text-sm text-cyan-100">{messageSummary ? messageSummary.newMessages : "UNAVAILABLE"}</p> : <p className="hud-display mt-4 text-xs text-amber-200">NOT CONNECTED</p>}</div><span className="hud-icon-frame grid h-9 w-9 place-items-center rounded-lg bg-cyan-300/5 text-cyan-200"><Icon size={17} /></span></div><p className="hud-muted mt-3 text-sm leading-snug">{title === "Total Projects" ? projectSummary ? `${projectSummary.published} published` : "Project data is unavailable." : description}</p>{title === "Total Projects" && <Link href="/admin/projects" className="mt-3 inline-flex text-sm text-cyan-200 underline-offset-4 hover:underline">Manage projects →</Link>}{title === "New Messages" && <Link href="/admin/messages" className="mt-3 inline-flex text-sm text-cyan-200 underline-offset-4 hover:underline">Open inbox →</Link>}</GlassHUDCard>)}</div>
+        <div className="hud-card-grid">{emptyModules.map(({ title, icon: Icon, description }) => <GlassHUDCard key={title} className="hud-metric"><div className="flex items-start justify-between"><div><p className="hud-muted text-sm font-semibold">{title}</p>{title === "Total Projects" ? <p className="hud-display mt-4 text-sm text-cyan-100">{projectSummary ? projectSummary.total : "UNAVAILABLE"}</p> : title === "New Messages" ? <p className="hud-display mt-4 text-sm text-cyan-100">{messageSummary ? messageSummary.newMessages : "UNAVAILABLE"}</p> : title === "Active Services" ? <p className="hud-display mt-4 text-sm text-cyan-100">{serviceCount ?? "UNAVAILABLE"}</p> : <p className="hud-display mt-4 text-xs text-amber-200">NOT CONNECTED</p>}</div><span className="hud-icon-frame grid h-9 w-9 place-items-center rounded-lg bg-cyan-300/5 text-cyan-200"><Icon size={17} /></span></div><p className="hud-muted mt-3 text-sm leading-snug">{title === "Total Projects" ? projectSummary ? `${projectSummary.published} published` : "Project data is unavailable." : title === "Active Services" ? serviceCount === null ? "Service data is unavailable." : description : description}</p>{title === "Total Projects" && <Link href="/admin/projects" className="mt-3 inline-flex text-sm text-cyan-200 underline-offset-4 hover:underline">Manage projects →</Link>}{title === "Active Services" && <Link href="/admin/services" className="mt-3 inline-flex text-sm text-cyan-200 underline-offset-4 hover:underline">Manage services →</Link>}{title === "New Messages" && <Link href="/admin/messages" className="mt-3 inline-flex text-sm text-cyan-200 underline-offset-4 hover:underline">Open inbox →</Link>}</GlassHUDCard>)}</div>
         <GlassHUDCard className="mt-5 flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-3"><UserRound size={18} className="text-cyan-200" /><div><p className="text-sm font-semibold">Administrator identity</p><p className="hud-muted text-sm">{admin.email}</p></div></div><a className="hud-link text-sm text-cyan-200 underline-offset-4 hover:underline" href="/admin/assets">Open private media library →</a></GlassHUDCard>
       </main>
     </DashboardShell>

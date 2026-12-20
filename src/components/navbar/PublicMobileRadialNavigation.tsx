@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { createPortal } from "react-dom";
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { X } from "lucide-react";
 import type { PublicNavigationItem } from "@/data/public-navigation";
@@ -426,19 +427,23 @@ export default function PublicMobileRadialNavigation({
               <ul className={styles.items}>
                 {links.map(({ id, label, href, icon: Icon }, index) => {
                   const angle = links.length <= 1 ? WHEEL_ARC_SPAN / 2 : index * (WHEEL_ARC_SPAN / (links.length - 1));
+                  const linkContent = <>
+                    <Icon size={18} strokeWidth={1.6} aria-hidden="true" />
+                    <span>{label}</span>
+                  </>;
+                  const linkProps = {
+                    "data-wheel-focusable": "true" as const,
+                    "aria-label": `Go to ${label} section`,
+                    "aria-current": activeId === id ? "location" as const : undefined,
+                    className: styles.item,
+                    onFocus: () => revealItem(angle, revealAngle),
+                    onClick: () => { onNavigate(id); closeWheel(false); },
+                  };
+                  const destination = href ?? `#${id}`;
                   return <li key={id} className={styles.itemPosition} style={{ "--angle": `${angle}deg`, "--index": index } as CSSProperties}>
-                    <a
-                      href={href ?? `#${id}`}
-                      data-wheel-focusable="true"
-                      aria-label={`Go to ${label} section`}
-                      aria-current={activeId === id ? "location" : undefined}
-                      className={styles.item}
-                      onFocus={() => revealItem(angle, revealAngle)}
-                      onClick={() => { onNavigate(id); closeWheel(false); }}
-                    >
-                      <Icon size={18} strokeWidth={1.6} aria-hidden="true" />
-                      <span>{label}</span>
-                    </a>
+                    {destination.startsWith("/") && !destination.startsWith("//")
+                      ? <Link href={destination} {...linkProps}>{linkContent}</Link>
+                      : <a href={destination} {...linkProps}>{linkContent}</a>}
                   </li>;
                 })}
               </ul>
