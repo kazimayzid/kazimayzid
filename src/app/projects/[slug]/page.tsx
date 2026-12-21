@@ -2,11 +2,6 @@ import { cache } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import Navbar from "@/components/navbar/Navbar";
-import Footer from "@/components/footer/footer";
-import PublicHudBackground from "@/components/background/PublicHudBackground";
-import PublicLenisRoot from "@/components/scroll/PublicLenisRoot";
-import PublicScrollProgress from "@/components/scroll/PublicScrollProgress";
 import FeatureGrid from "@/components/projects/details/FeatureGrid";
 import InfoSidebar from "@/components/projects/details/InfoSidebar";
 import ProjectGallery from "@/components/projects/details/ProjectGallery";
@@ -19,7 +14,6 @@ import { createProjectStructuredData, serializeProjectStructuredData } from "@/l
 import { getPublicSiteUrl } from "@/lib/site-url";
 import { getPublishedProjectBySlug, getPublishedProjectNavigation } from "@/server/project-data";
 import styles from "@/components/projects/ProjectDetails.module.css";
-import NavigationPageReady from "@/components/navigation-loading/NavigationPageReady";
 
 export const dynamic = "force-dynamic";
 
@@ -48,13 +42,7 @@ export default async function ProjectDetailsPage({ params }: PageProps) {
   const structuredData = createProjectStructuredData(project, siteUrl);
 
   return (
-    <PublicLenisRoot>
-      <PublicScrollProgress />
-      <main className={`portfolio-site ${styles.site}`}>
-        <PublicHudBackground />
-        <div className={`portfolio-content ${styles.content}`}>
-          <Navbar />
-          <article className={styles.article}>
+    <article className={styles.article}>
             <nav className={styles.breadcrumb} aria-label="Project navigation">
               <Link href="/projects">← Back to Projects</Link>
             </nav>
@@ -83,12 +71,7 @@ export default async function ProjectDetailsPage({ params }: PageProps) {
             <footer className={styles.pageFooter}>
               <Link href="/projects" className={styles.backButton}>← Explore all projects</Link>
             </footer>
-          </article>
-          <Footer />
-        </div>
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeProjectStructuredData(structuredData) }} />
-      </main>
-      <NavigationPageReady />
-    </PublicLenisRoot>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeProjectStructuredData(structuredData) }} />
+    </article>
   );
 }

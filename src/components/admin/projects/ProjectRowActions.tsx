@@ -69,7 +69,7 @@ export default function ProjectRowActions({ id, title, status, updatedAt, canReo
   ];
 
   return <div className="flex min-w-28 flex-wrap items-center gap-2">
-    <DropdownMenu label="ACTIONS" items={items} disabled={pending} />
+    <DropdownMenu label="ACTIONS" items={items} disabled={pending} busy={pending} />
     {pending && <span role="status" aria-live="polite" className="inline-flex items-center text-xs text-cyan-100" aria-busy="true"><AsyncActionContent pending pendingLabel="SAVING…">SAVING…</AsyncActionContent></span>}
     {message && <p className="w-full text-xs text-cyan-100" role="status" aria-live="polite">{message}</p>}
     <ConfirmationDialog
@@ -77,6 +77,7 @@ export default function ProjectRowActions({ id, title, status, updatedAt, canReo
       title={`Delete “${title}”?`}
       description="The project record and its gallery links will be removed. Media files remain in storage."
       confirmLabel="DELETE PROJECT"
+      pendingLabel="DELETING PROJECT…"
       successMessage="Project deleted."
       onOpenChange={(open) => {
         setConfirming(open);

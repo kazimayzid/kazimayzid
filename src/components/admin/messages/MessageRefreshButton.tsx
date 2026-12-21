@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import AsyncActionContent from "@/components/ui/AsyncActionContent";
 import { StatusMessage } from "@/components/admin/AdminHUD";
@@ -10,9 +10,11 @@ export default function MessageRefreshButton({ search }: { search: string }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const pendingRef = useRef(false);
 
   async function refresh() {
-    if (pending) return;
+    if (pendingRef.current) return;
+    pendingRef.current = true;
     setPending(true);
     setError("");
     setSuccess("");
@@ -24,6 +26,7 @@ export default function MessageRefreshButton({ search }: { search: string }) {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Messages could not be refreshed. Try again.");
     } finally {
+      pendingRef.current = false;
       setPending(false);
     }
   }

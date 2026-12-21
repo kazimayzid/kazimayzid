@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import AsyncActionContent from "@/components/ui/AsyncActionContent";
 import ConfirmationDialog from "@/components/admin/ui/ConfirmationDialog";
@@ -21,12 +21,14 @@ export default function TelegramNotificationActions({
   const [configurationConfirmationOpen, setConfigurationConfirmationOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [current, setCurrent] = useState(notification ?? null);
+  const pendingRef = useRef(false);
 
   useEffect(() => setCurrent(notification ?? null), [notification]);
   useEffect(() => setMounted(true), []);
 
   async function retry(confirmPossibleDuplicate: boolean, confirmConfigurationCorrected = false) {
-    if (!current || pending) return;
+    if (!current || pendingRef.current) return;
+    pendingRef.current = true;
     setPending(true);
     setError("");
     try {
@@ -46,6 +48,7 @@ export default function TelegramNotificationActions({
       setError(message);
       if (confirmPossibleDuplicate || confirmConfigurationCorrected) throw new Error(message);
     } finally {
+      pendingRef.current = false;
       setPending(false);
     }
   }
@@ -88,6 +91,7 @@ export default function TelegramNotificationActions({
       title="Telegram delivery is unknown"
       description="Telegram may already have received the earlier request. Retrying can send a duplicate notification. Do you want to try again?"
       confirmLabel="SEND POSSIBLE DUPLICATE"
+      pendingLabel="RETRYING TELEGRAM…"
       successMessage="The retry attempt has been processed. Check the updated notification status."
       onOpenChange={setUnknownConfirmationOpen}
       onConfirm={() => retry(true)}
@@ -97,6 +101,7 @@ export default function TelegramNotificationActions({
       title="Check Telegram configuration before retrying"
       description={`${configurationMessage} The retry is still limited by the existing five-attempt cap.`}
       confirmLabel="I CHECKED — RETRY TELEGRAM"
+      pendingLabel="RETRYING TELEGRAM…"
       successMessage="The retry attempt has been processed. Check the updated notification status."
       onOpenChange={setConfigurationConfirmationOpen}
       onConfirm={() => retry(false, true)}

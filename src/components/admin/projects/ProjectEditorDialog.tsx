@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { AdminDialog } from "@/components/admin/ui/AdminDialog";
+import { useAdminNavigation } from "@/components/admin/AdminHUD";
 
 type Props = {
   title: string;
@@ -12,6 +13,7 @@ type Props = {
 
 export default function ProjectEditorDialog({ title, description, children }: Props) {
   const router = useRouter();
+  const startNavigation = useAdminNavigation();
   return <AdminDialog
     open
     title={title}
@@ -19,7 +21,10 @@ export default function ProjectEditorDialog({ title, description, children }: Pr
     closeLabel="Close project editor"
     className="w-full max-w-6xl"
     onOpenChange={(open) => {
-      if (!open) router.push("/admin/projects");
+      if (!open) {
+        startNavigation("/admin/projects");
+        router.push("/admin/projects");
+      }
     }}
   >
     {children}

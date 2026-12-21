@@ -48,6 +48,9 @@ import {
   navigationProgressAt,
   shouldCompleteNavigation,
 } from "../src/components/navigation-loading/navigation-loading.logic";
+import { getAdminNavigationTarget, getAdminRouteKey } from "../src/components/admin/admin-navigation-feedback.logic";
+import { defaultFooterSettings, FOOTER_SETTINGS_KEY, footerSettingsSchema, parseFooterSettings } from "../src/lib/footer/schema";
+import { getMissingSkillDefinitions, normalizeSkillFlow, skillCatalog, skillGroups } from "../src/lib/skills/flow";
 
 test("navigation loader starts only for same-origin public page transitions", () => {
   const currentHref = "https://portfolio.example/projects#gallery";
@@ -95,6 +98,44 @@ test("destination commits complete only the active navigation, not its source or
   assert.equal(shouldCompleteNavigation(session, "/projects/redirected"), true);
   assert.equal(shouldCompleteNavigation(session, "/projects"), false);
   assert.equal(shouldCompleteNavigation(session, "/projects/older"), false);
+});
+
+test("Admin navigation feedback tracks only same-origin Admin route and query transitions", () => {
+  const current = "https://portfolio.example/admin/projects?page=1#table";
+  assert.equal(getAdminNavigationTarget(current, "/admin/services"), "/admin/services");
+  assert.equal(getAdminNavigationTarget(current, "/admin/projects?page=2"), "/admin/projects?page=2");
+  assert.equal(getAdminNavigationTarget(current, "https://portfolio.example/admin/projects?page=1#row-2"), null);
+  assert.equal(getAdminNavigationTarget(current, "https://elsewhere.example/admin/services"), null);
+  assert.equal(getAdminNavigationTarget(current, "/#projects"), null);
+  assert.equal(getAdminNavigationTarget(current, "/administrator"), null);
+  assert.equal(getAdminRouteKey("/admin/projects?page=1#row-2", "https://portfolio.example"), "/admin/projects?page=1");
+});
+
+test("Admin route loading and navigation feedback cover the shared route shell", async () => {
+  const shell = await readFile(new URL("../src/components/admin/AdminHUD.tsx", import.meta.url), "utf8");
+  const workspaceLayout = await readFile(new URL("../src/app/admin/(workspace)/layout.tsx", import.meta.url), "utf8");
+  const loading = await readFile(new URL("../src/app/admin/(workspace)/loading.tsx", import.meta.url), "utf8");
+  const serviceLoading = await readFile(new URL("../src/app/admin/(workspace)/services/loading.tsx", import.meta.url), "utf8");
+  const projectLoading = await readFile(new URL("../src/app/admin/(workspace)/projects/loading.tsx", import.meta.url), "utf8");
+  const messageLoading = await readFile(new URL("../src/app/admin/(workspace)/messages/loading.tsx", import.meta.url), "utf8");
+  const pageLoading = await readFile(new URL("../src/components/admin/AdminPageLoading.tsx", import.meta.url), "utf8");
+  assert.match(shell, /addEventListener\("click"/);
+  assert.match(shell, /addEventListener\("submit"/);
+  assert.match(shell, /addEventListener\("popstate"/);
+  assert.match(shell, /setTimeout\(finish, 12_000\)/);
+  assert.match(shell, /pendingRoute === getAdminRouteKey\(href\)/);
+  assert.match(shell, /hud-nav-spinner/);
+  assert.match(workspaceLayout, /requireAdmin\(\)/);
+  assert.match(workspaceLayout, /<DashboardShell[^>]*>\{children\}<\/DashboardShell>/);
+  assert.match(loading, /AdminPageLoading/);
+  assert.match(serviceLoading, /AdminPageLoading/);
+  assert.doesNotMatch(projectLoading, /DashboardShell/);
+  assert.doesNotMatch(messageLoading, /DashboardShell/);
+  assert.match(pageLoading, /aria-busy="true"/);
+  assert.match(pageLoading, /motion-safe:animate-pulse/);
+  const css = await readFile(new URL("../src/app/admin/hud.css", import.meta.url), "utf8");
+  assert.match(css, /cursor: pointer/);
+  assert.match(css, /cursor: not-allowed/);
 });
 
 test("navigation overlay uses the Navbar wordmark and has reduced-motion and cancellation safeguards", async () => {
@@ -1244,15 +1285,17 @@ test("Admin message status transitions preserve lifecycle timestamps and reject 
   await assert.rejects(updateContactMessageStatus("bad.id", "READ", client), (error: unknown) => error instanceof ContactMessageError && error.status === 400);
 });
 
-test("Admin message deletion atomically rejects missing records and page routes use the existing owner guard", async () => {
+test("Admin message deletion atomically rejects missing records and the workspace layout keeps the owner guard", async () => {
   const missingClient = { $transaction: async (callback: (tx: unknown) => Promise<unknown>) => callback({ contactMessage: { deleteMany: async () => ({ count: 0 }) } }) } as unknown as Pick<PrismaClient, "$transaction">;
   await assert.rejects(deleteContactMessage("cmessage1", missingClient), (error: unknown) => error instanceof ContactMessageError && error.status === 404);
-  const listingPage = await readFile(new URL("../src/app/admin/messages/page.tsx", import.meta.url), "utf8");
-  const detailPage = await readFile(new URL("../src/app/admin/messages/[id]/page.tsx", import.meta.url), "utf8");
+  const listingPage = await readFile(new URL("../src/app/admin/(workspace)/messages/page.tsx", import.meta.url), "utf8");
+  const detailPage = await readFile(new URL("../src/app/admin/(workspace)/messages/[id]/page.tsx", import.meta.url), "utf8");
+  const workspaceLayout = await readFile(new URL("../src/app/admin/(workspace)/layout.tsx", import.meta.url), "utf8");
   const routeBinding = await readFile(new URL("../src/server/contact-message-routes.ts", import.meta.url), "utf8");
   const detailActions = await readFile(new URL("../src/components/admin/messages/ContactMessageActions.tsx", import.meta.url), "utf8");
-  assert.match(listingPage, /requireAdmin\(\)/);
-  assert.match(detailPage, /requireAdmin\(\)/);
+  assert.match(workspaceLayout, /requireAdmin\(\)/);
+  assert.doesNotMatch(listingPage, /requireAdmin\(\)/);
+  assert.doesNotMatch(detailPage, /requireAdmin\(\)/);
   assert.match(routeBinding, /authorize: getAdminAccess/);
   assert.match(routeBinding, /isSameOrigin: isSameOriginMutation/);
   assert.match(detailActions, /initialStatus !== "NEW"/);
@@ -1393,9 +1436,13 @@ test("async mutation controls use pending feedback and synchronous duplicate gua
     "../src/components/admin/AdminSignOut.tsx",
     "../src/components/admin/AssetManager.tsx",
     "../src/components/admin/HeroSettingsManager.tsx",
+    "../src/components/admin/messages/ContactMessageActions.tsx",
+    "../src/components/admin/messages/MessageRefreshButton.tsx",
+    "../src/components/admin/messages/TelegramNotificationActions.tsx",
     "../src/components/admin/projects/ProjectForm.tsx",
     "../src/components/admin/projects/ProjectMediaManager.tsx",
     "../src/components/admin/projects/ProjectRowActions.tsx",
+    "../src/components/admin/services/ServiceForm.tsx",
     "../src/components/admin/ui/ConfirmationDialog.tsx",
     "../src/components/auth/SignInForm.tsx",
     "../src/components/auth/ForgotPasswordForm.tsx",
@@ -2291,9 +2338,10 @@ test("About server validation rejects empty and oversized content and protects w
   assert.equal(aboutContentSchema.safeParse({ ...defaultAboutContent, paragraphs: Array.from({ length: 13 }, () => "paragraph") }).success, false);
   assert.equal(aboutMutationSchema.safeParse({ intent: "PUBLISH", content: defaultAboutContent, extra: "html" }).success, false);
 
-  const [route, adminPage, navigation, manager, migration] = await Promise.all([
+  const [route, adminPage, workspaceLayout, navigation, manager, migration] = await Promise.all([
     readFile(new URL("../src/app/api/admin/settings/about/route.ts", import.meta.url), "utf8"),
-    readFile(new URL("../src/app/admin/settings/about/page.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/app/admin/(workspace)/settings/about/page.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/app/admin/(workspace)/layout.tsx", import.meta.url), "utf8"),
     readFile(new URL("../src/components/admin/navigation.ts", import.meta.url), "utf8"),
     readFile(new URL("../src/components/admin/AboutSettingsManager.tsx", import.meta.url), "utf8"),
     readFile(new URL("../prisma/migrations/20261211000000_seed_about_content/migration.sql", import.meta.url), "utf8"),
@@ -2302,7 +2350,8 @@ test("About server validation rejects empty and oversized content and protects w
   assert.ok(route.indexOf("getAdminAccess()") < route.indexOf("saveAboutContent("));
   assert.match(route, /aboutMutationSchema\.safeParse\(payload\)/);
   assert.match(route, /revalidatePath\("\/"\)/);
-  assert.ok(adminPage.indexOf("requireAdmin()") < adminPage.indexOf("getAdminAboutContent()"));
+  assert.match(workspaceLayout, /requireAdmin\(\)/);
+  assert.match(adminPage, /getAdminAboutContent\(\)/);
   assert.match(navigation, /href: "\/admin\/settings\/about"/);
   assert.match(manager, /ADD PARAGRAPH/);
   assert.match(manager, /Delete paragraph/);
@@ -2349,7 +2398,7 @@ test("same-origin mutation guard rejects mismatched origins and cross-site fetch
 
 test("project filters and status controls use the shared Select primitive", async () => {
   const [filterPage, projectForm, sharedSelect] = await Promise.all([
-    readFile(new URL("../src/app/admin/projects/page.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/app/admin/(workspace)/projects/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../src/components/admin/projects/ProjectForm.tsx", import.meta.url), "utf8"),
     readFile(new URL("../src/components/admin/ui/AdminSelect.tsx", import.meta.url), "utf8"),
   ]);
@@ -2447,7 +2496,7 @@ test("Admin dialog backdrop uses shared lower blur and opacity tokens", async ()
 test("Admin modules reuse the transparent HUD surface and control variants", async () => {
   const [css, projectsPage, adminHud, assets, select, menu] = await Promise.all([
     readFile(new URL("../src/app/admin/hud.css", import.meta.url), "utf8"),
-    readFile(new URL("../src/app/admin/projects/page.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/app/admin/(workspace)/projects/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../src/components/admin/AdminHUD.tsx", import.meta.url), "utf8"),
     readFile(new URL("../src/components/admin/AssetManager.tsx", import.meta.url), "utf8"),
     readFile(new URL("../src/components/admin/ui/AdminSelect.tsx", import.meta.url), "utf8"),
@@ -2489,5 +2538,134 @@ test("particle portrait is mounted once in About and pauses outside the viewport
   assert.match(portrait, /document\.addEventListener\("visibilitychange"/);
   assert.match(portrait, /motionPreference\.addEventListener\("change"/);
   assert.match(portrait, /visibilityObserver\.disconnect\(\)/);
-  assert.ok(page.indexOf("<About content={aboutContent} />") < page.indexOf("<Scroll />"));
+  assert.ok(page.indexOf("<About content={aboutContent} />") < page.indexOf("<SkillsSection />"));
+  assert.ok(page.indexOf("<SkillsSection />") < page.indexOf("<ProjectsSection />"));
+});
+
+test("footer settings use safe SiteSetting defaults, destinations, and legacy fallback", () => {
+  assert.equal(FOOTER_SETTINGS_KEY, "publicFooter");
+  const parsed = footerSettingsSchema.safeParse(defaultFooterSettings);
+  assert.equal(parsed.success, true);
+  assert.equal(defaultFooterSettings.ctaDestination, "/#contact");
+  assert.equal(defaultFooterSettings.includeCurrentYear, true);
+  assert.equal(footerSettingsSchema.safeParse({
+    ...defaultFooterSettings,
+    ctaDestination: "javascript:alert(1)",
+  }).success, false);
+  assert.equal(footerSettingsSchema.safeParse({
+    ...defaultFooterSettings,
+    navigationLinks: defaultFooterSettings.navigationLinks.map((link, index) => index === 1 ? { ...link, href: "https://outside.example" } : link),
+  }).success, false);
+  assert.deepEqual(parseFooterSettings({ malformed: true }), defaultFooterSettings);
+  assert.equal(footerSettingsSchema.safeParse({
+    ...defaultFooterSettings,
+    navigationLinks: defaultFooterSettings.navigationLinks.map((link) => ({ ...link, label: " " })),
+  }).success, false);
+});
+
+test("public footer reuses SocialLink records and Admin mutations require owner and same-origin checks", async () => {
+  const footer = await readFile(new URL("../src/components/footer/footer.tsx", import.meta.url), "utf8");
+  const data = await readFile(new URL("../src/server/footer-settings.ts", import.meta.url), "utf8");
+  const route = await readFile(new URL("../src/app/api/admin/settings/footer/route.ts", import.meta.url), "utf8");
+  const page = await readFile(new URL("../src/app/admin/(workspace)/settings/footer/page.tsx", import.meta.url), "utf8");
+  assert.match(data, /client\.socialLink\.findMany\(\{ where: \{ isVisible: true \}/);
+  assert.match(data, /client\.siteSetting\.upsert/);
+  assert.match(footer, /noopener noreferrer/);
+  assert.match(footer, /new Date\(\)\.getFullYear\(\)/);
+  assert.match(route, /isSameOriginMutation\(request\)/);
+  assert.match(route, /getAdminAccess\(\)/);
+  assert.match(route, /revalidatePath\("\/"\)/);
+  assert.match(page, /FooterSettingsManager/);
+});
+
+test("project detail Footer is composed by the server layout outside the client error boundary", async () => {
+  const layout = await readFile(new URL("../src/app/projects/[slug]/layout.tsx", import.meta.url), "utf8");
+  const error = await readFile(new URL("../src/app/projects/[slug]/error.tsx", import.meta.url), "utf8");
+  const loading = await readFile(new URL("../src/app/projects/[slug]/loading.tsx", import.meta.url), "utf8");
+  const notFound = await readFile(new URL("../src/app/projects/[slug]/not-found.tsx", import.meta.url), "utf8");
+  assert.match(layout, /import Footer from "@\/components\/footer\/footer"/);
+  assert.match(layout, /\{children\}[\s\S]*<Footer \/>/);
+  assert.match(error, /^"use client";/);
+  assert.doesNotMatch(error, /Footer|@\/server\//);
+  assert.doesNotMatch(loading, /Footer|@\/server\//);
+  assert.doesNotMatch(notFound, /Footer|@\/server\//);
+});
+
+test("full-stack skills catalog contains the requested items and six stable workflow groups", () => {
+  assert.equal(skillCatalog.length, 37);
+  assert.deepEqual(skillGroups.map((group) => group.id), ["frontend", "auth-security", "backend", "data", "ai-assisted", "build-ship"]);
+  assert.deepEqual([
+    skillCatalog.filter((skill) => skill.groupId === "frontend").length,
+    skillCatalog.filter((skill) => skill.groupId === "auth-security").length,
+    skillCatalog.filter((skill) => skill.groupId === "backend").length,
+    skillCatalog.filter((skill) => skill.groupId === "data").length,
+    skillCatalog.filter((skill) => skill.groupId === "ai-assisted").length,
+    skillCatalog.filter((skill) => skill.groupId === "build-ship").length,
+  ], [11, 4, 5, 5, 6, 6]);
+  assert.equal(new Set(skillCatalog.map((skill) => skill.id)).size, skillCatalog.length);
+  assert.equal(new Set(skillCatalog.map((skill) => skill.name)).size, skillCatalog.length);
+  assert.ok(skillCatalog.every((skill) => skill.description.length > 20));
+});
+
+test("skill flow uses visible Admin rows, normalizes legacy names, and resolves explicit links bidirectionally", () => {
+  const rows = [
+    { id: "react-db", name: "React", description: null, icon: null, sortOrder: 1, isVisible: true },
+    { id: "next-db", name: "NextJs", description: "Stored Next description.", icon: null, sortOrder: 3, isVisible: true },
+    { id: "redux-db", name: "Redux", description: null, icon: null, sortOrder: 4, isVisible: true },
+    { id: "form-db", name: "React Hook Form", description: null, icon: null, sortOrder: 5, isVisible: true },
+    { id: "zod-db", name: "Zod", description: null, icon: null, sortOrder: 6, isVisible: true },
+    { id: "typescript-db", name: "TypeScript", description: null, icon: null, sortOrder: 7, isVisible: true },
+    { id: "server-validation-db", name: "Server-side Validation", description: null, icon: null, sortOrder: 8, isVisible: true },
+    { id: "hidden-db", name: "Docker", description: null, icon: null, sortOrder: 9, isVisible: false },
+    { id: "outside-db", name: "Unlisted legacy skill", description: "Preserved in Admin.", icon: null, sortOrder: 10, isVisible: true },
+  ];
+  const flow = normalizeSkillFlow(rows);
+  const react = flow.find((skill) => skill.id === "react");
+  const next = flow.find((skill) => skill.id === "nextjs-app-router");
+  const zod = flow.find((skill) => skill.id === "zod");
+  assert.ok(react?.relatedSkillIds.includes("nextjs-app-router"));
+  assert.ok(next?.relatedSkillIds.includes("react"));
+  assert.ok(react?.relatedSkillIds.includes("redux"));
+  assert.ok(zod?.relatedSkillIds.includes("server-side-validation"));
+  assert.equal(next?.description, "Stored Next description.");
+  assert.equal(flow.some((skill) => skill.name === "Docker"), false);
+  assert.equal(flow.some((skill) => skill.name === "Unlisted legacy skill"), false);
+  assert.deepEqual(getMissingSkillDefinitions(["React", "Docker"]).map((skill) => skill.id).includes("react"), false);
+});
+
+test("Admin Skills management remains server-side and owner-protected alongside public rendering", async () => {
+  const page = await readFile(new URL("../src/app/page.tsx", import.meta.url), "utf8");
+  const service = await readFile(new URL("../src/server/skills.ts", import.meta.url), "utf8");
+  const api = await readFile(new URL("../src/app/api/admin/skills/route.ts", import.meta.url), "utf8");
+  const removeApi = await readFile(new URL("../src/app/api/admin/skills/[id]/route.ts", import.meta.url), "utf8");
+  const adminPage = await readFile(new URL("../src/app/admin/(workspace)/skills/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /<SkillsSection\s*\/>/);
+  assert.match(service, /^import "server-only";/);
+  assert.match(service, /export async function getAdminSkills/);
+  assert.match(service, /export async function updateAdminSkills/);
+  assert.match(service, /export async function deleteAdminSkill/);
+  assert.match(service, /export async function getPublicSkillFlow/);
+  assert.match(api, /isSameOriginMutation\(request\)/);
+  assert.match(api, /getAdminAccess\(\)/);
+  assert.match(api, /revalidatePath\("\/"\)/);
+  assert.match(removeApi, /getAdminAccess\(\)/);
+  assert.match(adminPage, /getAdminSkills\(\)/);
+});
+
+test("public navigation and section tracking include the restored Skills section", async () => {
+  const page = await readFile(new URL("../src/app/page.tsx", import.meta.url), "utf8");
+  const navigation = await readFile(new URL("../src/data/public-navigation.ts", import.meta.url), "utf8");
+  const navbar = await readFile(new URL("../src/components/navbar/Navbar.jsx", import.meta.url), "utf8");
+  const footerSchema = await readFile(new URL("../src/lib/footer/schema.ts", import.meta.url), "utf8");
+  const footerManager = await readFile(new URL("../src/components/admin/FooterSettingsManager.tsx", import.meta.url), "utf8");
+  const section = await readFile(new URL("../src/components/SkillsSection.tsx", import.meta.url), "utf8");
+  const client = await readFile(new URL("../src/components/scroll/SkillsFlowPreview.tsx", import.meta.url), "utf8");
+  assert.match(page, /<SkillsSection\s*\/>/);
+  assert.match(section, /getPublicSkillFlow/);
+  assert.match(client, /flex-col lg:flex-row/);
+  assert.match(client, /relatedSkillIds/);
+  assert.match(navigation, /label: "Skills", id: "skills"/);
+  assert.match(navbar, /for \(const \{ id \} of publicNavigation\)/);
+  assert.match(footerSchema, /id: "skills", label: "Skills", href: "\/#skills"/);
+  assert.match(footerManager, /skills:\s*\[\{ value: "\/#skills"/);
 });

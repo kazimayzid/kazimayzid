@@ -7,6 +7,7 @@ import ProjectMediaManager, { type ProjectMediaSelection } from "@/components/ad
 import AdminSelect from "@/components/admin/ui/AdminSelect";
 import AsyncActionContent from "@/components/ui/AsyncActionContent";
 import { slugifyProjectTitle } from "@/lib/projects/schema";
+import { useAdminNavigation } from "@/components/admin/AdminHUD";
 
 type InitialProject = {
   id: string;
@@ -32,6 +33,7 @@ type Props = { project: InitialProject | null };
 
 export default function ProjectForm({ project }: Props) {
   const router = useRouter();
+  const startNavigation = useAdminNavigation();
   const [title, setTitle] = useState(project?.title ?? "");
   const [slug, setSlug] = useState(project?.slug ?? "");
   const [category, setCategory] = useState(project?.category ?? "General");
@@ -95,6 +97,7 @@ export default function ProjectForm({ project }: Props) {
       setSuccess(true);
       setMessage(project ? "Project saved successfully." : "Project created successfully.");
       window.setTimeout(() => {
+        startNavigation("/admin/projects");
         router.push("/admin/projects");
         router.refresh();
       }, 450);

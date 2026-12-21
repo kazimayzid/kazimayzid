@@ -8,9 +8,11 @@ import AsyncActionContent from "@/components/ui/AsyncActionContent";
 import { serviceIconOptions } from "@/components/services/icons";
 import { slugifyServiceTitle } from "@/lib/service-schema";
 import type { AdminService, ServiceProject } from "@/types/service";
+import { useAdminNavigation } from "@/components/admin/AdminHUD";
 
 export default function ServiceForm({ service }: { service: AdminService | null }) {
   const router = useRouter();
+  const startNavigation = useAdminNavigation();
   const [title, setTitle] = useState(service?.title ?? "");
   const [slug, setSlug] = useState(service?.slug ?? "");
   const [slugEdited, setSlugEdited] = useState(Boolean(service));
@@ -81,6 +83,7 @@ export default function ServiceForm({ service }: { service: AdminService | null 
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error ?? "Service could not be saved.");
       setMessage(service ? "Service saved." : "Service created.");
+      startNavigation("/admin/services");
       router.push("/admin/services");
       router.refresh();
     } catch (error) {

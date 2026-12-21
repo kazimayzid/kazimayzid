@@ -9,11 +9,13 @@ import AuthInput from "@/components/admin/auth/AuthInput";
 import PasswordField from "@/components/admin/auth/PasswordField";
 import AuthButton from "@/components/admin/auth/AuthButton";
 import AuthStatus from "@/components/admin/auth/AuthStatus";
+import { useAdminNavigation } from "@/components/admin/AdminHUD";
 
 type Status = { message: string; tone: "info" | "error" | "success" };
 
 export default function SignInForm() {
   const router = useRouter();
+  const startNavigation = useAdminNavigation();
   const formRef = useRef<HTMLFormElement>(null);
   const pendingRef = useRef(false);
   const setPhase = useAdminAuthPhase();
@@ -76,6 +78,7 @@ export default function SignInForm() {
       const safePath = destination.origin === window.location.origin && (destination.pathname === "/admin" || destination.pathname.startsWith("/admin/"))
         ? `${destination.pathname}${destination.search}${destination.hash}`
         : "/admin/dashboard";
+      startNavigation(safePath);
       router.replace(safePath);
       router.refresh();
     } catch {

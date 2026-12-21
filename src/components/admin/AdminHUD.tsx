@@ -1,16 +1,27 @@
 "use client";
 
-import { createContext, useContext, useEffect, useId, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Bell, Menu, UserRound, X } from "lucide-react";
 import AdminSignOut from "@/components/admin/AdminSignOut";
 import RadialNavigation from "@/components/admin/RadialNavigation";
 import { adminNavigation, isAdminNavigationItemActive } from "@/components/admin/navigation";
+import { getAdminNavigationTarget, getAdminRouteKey } from "@/components/admin/admin-navigation-feedback.logic";
 
 export type AdminBackgroundState = "idle" | "scanning" | "denied" | "success";
 const AdminBackgroundContext = createContext<Dispatch<SetStateAction<AdminBackgroundState>> | null>(null);
 const ignoreBackgroundState: Dispatch<SetStateAction<AdminBackgroundState>> = () => undefined;
+type AdminNavigationState = { begin: (destination?: string) => void; pendingRoute: string | null };
+const AdminNavigationContext = createContext<AdminNavigationState>({ begin: () => undefined, pendingRoute: null });
+
+export function useAdminNavigation() {
+  return useContext(AdminNavigationContext).begin;
+}
+
+export function useAdminNavigationTarget() {
+  return useContext(AdminNavigationContext).pendingRoute;
+}
 
 export function useAdminBackgroundState() {
   const setState = useContext(AdminBackgroundContext);
@@ -20,8 +31,87 @@ export function useAdminBackgroundState() {
 export function AdminVisualShell({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AdminBackgroundState>("idle");
   return <AdminBackgroundContext.Provider value={setState}>
-    <HUDBackground state={state} corners={false} className="hud-admin-background">{children}</HUDBackground>
+    <HUDBackground state={state} corners={false} className="hud-admin-background"><AdminNavigationFeedback>{children}</AdminNavigationFeedback></HUDBackground>
   </AdminBackgroundContext.Provider>;
+}
+
+function AdminNavigationFeedback({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const routeKey = getAdminRouteKey(`${pathname}?${searchParams.toString()}`);
+  const active = useRef(false);
+  const showTimer = useRef<number | null>(null);
+  const timeoutTimer = useRef<number | null>(null);
+  const [visible, setVisible] = useState(false);
+  const [pendingRoute, setPendingRoute] = useState<string | null>(null);
+
+  const finish = useCallback(() => {
+    active.current = false;
+    if (showTimer.current !== null) window.clearTimeout(showTimer.current);
+    if (timeoutTimer.current !== null) window.clearTimeout(timeoutTimer.current);
+    showTimer.current = null;
+    timeoutTimer.current = null;
+    setPendingRoute(null);
+    setVisible(false);
+  }, []);
+
+  const begin = useCallback((destination?: string) => {
+    active.current = true;
+    setPendingRoute(destination ?? null);
+    if (showTimer.current !== null) window.clearTimeout(showTimer.current);
+    if (timeoutTimer.current !== null) window.clearTimeout(timeoutTimer.current);
+    showTimer.current = window.setTimeout(() => {
+      if (active.current) setVisible(true);
+    }, 120);
+    timeoutTimer.current = window.setTimeout(finish, 12_000);
+  }, [finish]);
+
+  useEffect(() => {
+    if (pendingRoute !== null && pendingRoute === routeKey) finish();
+  }, [finish, pendingRoute, routeKey]);
+
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (!(event.target instanceof Element)) return;
+      const anchor = event.target.closest<HTMLAnchorElement>("a[href]");
+      if (!anchor || anchor.hasAttribute("download") || (anchor.target && anchor.target !== "_self")) return;
+      const destination = getAdminNavigationTarget(window.location.href, anchor.href);
+      if (destination) begin(destination);
+      else if (active.current && /^\/admin(?:\/|$)/.test(new URL(anchor.href).pathname)) begin(getAdminRouteKey(anchor.href));
+    };
+    const onSubmit = (event: SubmitEvent) => {
+      const form = event.target;
+      if (!(form instanceof HTMLFormElement) || form.method.toLowerCase() !== "get") return;
+      const destination = new URL(form.action, window.location.href);
+      new FormData(form).forEach((value, key) => {
+        if (typeof value === "string") destination.searchParams.append(key, value);
+      });
+      const route = getAdminNavigationTarget(window.location.href, destination.toString());
+      if (route) begin(route);
+      else if (active.current && /^\/admin(?:\/|$)/.test(destination.pathname)) begin(getAdminRouteKey(destination.toString()));
+    };
+    const onPopState = () => {
+      if (/^\/admin(?:\/|$)/.test(window.location.pathname)) begin(getAdminRouteKey(window.location.href));
+      else finish();
+    };
+
+    document.addEventListener("click", onClick, true);
+    document.addEventListener("submit", onSubmit, true);
+    window.addEventListener("popstate", onPopState);
+    return () => {
+      document.removeEventListener("click", onClick, true);
+      document.removeEventListener("submit", onSubmit, true);
+      window.removeEventListener("popstate", onPopState);
+      finish();
+    };
+  }, [begin, finish]);
+
+  const navigationState = useMemo(() => ({ begin, pendingRoute }), [begin, pendingRoute]);
+  return <AdminNavigationContext.Provider value={navigationState}>
+    <div className="hud-navigation-progress" data-visible={visible} role="progressbar" aria-label="Loading Admin page" aria-hidden={!visible} />
+    {children}
+  </AdminNavigationContext.Provider>;
 }
 
 export function HUDBackground({ children, className = "", corners = true, state }: { children: ReactNode; className?: string; corners?: boolean; state?: AdminBackgroundState }) {
@@ -68,13 +158,20 @@ export function StatusMessage({ children, tone = "info" }: { children: ReactNode
 
 export function DashboardSidebar({ open, close, newMessageCount }: { open: boolean; close: () => void; newMessageCount: number | null }) {
   const pathname = usePathname();
+  const pendingRoute = useAdminNavigationTarget();
   return <>
     {open && <button aria-label="Close navigation" onClick={close} className="hud-nav-scrim fixed inset-0 z-10 lg:hidden" />}
     <aside className="hud-sidebar" data-open={open} aria-label="Admin navigation">
       <div className="mb-8 flex items-center gap-3"><ArcReactor small /><div><div className="hud-brand text-sm">MAYZID.DEV</div><div className="hud-muted mt-1 text-[10px] tracking-[.2em]">CONTROL SYSTEM</div></div><button className="ml-auto text-cyan-100 lg:hidden" aria-label="Close navigation" onClick={close}><X size={20} /></button></div>
       <p className="hud-muted mb-2 px-2 text-[10px] font-bold tracking-[.2em]">COMMAND MENU</p>
       <nav className="space-y-1">{adminNavigation.map(({ label, icon: Icon, href, active }) => active
-        ? <Link key={label} href={href} aria-current={isAdminNavigationItemActive(href, pathname) ? "page" : undefined} aria-label={label === "Messages" && newMessageCount !== null && newMessageCount > 0 ? `${label}, ${newMessageCount} new messages` : undefined} onClick={close} className="hud-nav-link"><Icon size={17} />{label}{label === "Messages" && newMessageCount !== null && newMessageCount > 0 && <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full border border-cyan-200/40 bg-cyan-300/10 px-1.5 py-0.5 text-[10px] font-bold text-cyan-100">{newMessageCount > 99 ? "99+" : newMessageCount}</span>}</Link>
+        ? (() => {
+          const pendingPath = pendingRoute ? new URL(pendingRoute, "http://admin.local").pathname : null;
+          const isPending = pendingRoute === getAdminRouteKey(href)
+            || (pendingPath !== null && pendingPath !== href && isAdminNavigationItemActive(href, pendingPath));
+          const messageLabel = label === "Messages" && newMessageCount !== null && newMessageCount > 0 ? `${label}, ${newMessageCount} new messages` : label;
+          return <Link key={label} href={href} aria-current={isAdminNavigationItemActive(href, pathname) ? "page" : undefined} aria-busy={isPending || undefined} aria-label={isPending ? `${messageLabel}, loading` : messageLabel} onClick={close} className="hud-nav-link"><Icon size={17} /><span>{label}</span>{isPending && <><span className="hud-nav-spinner" aria-hidden="true" /><span className="sr-only" role="status" aria-live="polite">Loading {label}</span></>}{label === "Messages" && newMessageCount !== null && newMessageCount > 0 && <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full border border-cyan-200/40 bg-cyan-300/10 px-1.5 py-0.5 text-[10px] font-bold text-cyan-100">{newMessageCount > 99 ? "99+" : newMessageCount}</span>}</Link>;
+        })()
         : <span key={label} aria-disabled="true" title="This module is not available yet" className="hud-nav-link cursor-default opacity-55"><Icon size={17} />{label}<span className="ml-auto text-[10px]">SOON</span></span>)}</nav>
       <div className="hud-panel mt-auto rounded-lg p-3"><div className="flex items-center gap-2 text-xs"><span className="hud-live-dot" />AUTH NODE ONLINE</div><p className="hud-muted mt-1 text-xs">Neon Managed Auth</p></div>
     </aside>

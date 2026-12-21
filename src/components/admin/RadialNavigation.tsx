@@ -6,6 +6,8 @@ import { createPortal } from "react-dom";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { X } from "lucide-react";
 import { adminNavigation, isAdminNavigationItemActive } from "@/components/admin/navigation";
+import { useAdminNavigationTarget } from "@/components/admin/AdminHUD";
+import { getAdminNavigationTarget, getAdminRouteKey } from "@/components/admin/admin-navigation-feedback.logic";
 
 const WHEEL_ID = "admin-radial-wheel";
 const STEP = 45;
@@ -40,6 +42,7 @@ function pointerAngle(event: ReactPointerEvent<HTMLElement>, element: HTMLElemen
 
 export default function RadialNavigation({ onOpenChange, newMessageCount = 0 }: { onOpenChange: (open: boolean) => void; newMessageCount?: number }) {
   const pathname = usePathname();
+  const pendingRoute = useAdminNavigationTarget();
   const [isMobile, setIsMobile] = useState(false);
   const [open, setOpen] = useState(false);
   const [rotation, setRotation] = useState(-90);
@@ -279,6 +282,9 @@ export default function RadialNavigation({ onOpenChange, newMessageCount = 0 }: 
                 const Icon = item.icon;
                 const angle = index * STEP;
                 const active = isAdminNavigationItemActive(item.href, pathname);
+                const pendingPath = pendingRoute ? new URL(pendingRoute, "http://admin.local").pathname : null;
+                const pending = pendingRoute === getAdminRouteKey(item.href)
+                  || (pendingPath !== null && pendingPath !== item.href && isAdminNavigationItemActive(item.href, pendingPath));
                 return (
                   <div
                     key={item.href}
@@ -289,14 +295,19 @@ export default function RadialNavigation({ onOpenChange, newMessageCount = 0 }: 
                       href={item.href}
                       data-wheel-focusable="true"
                       aria-current={active ? "page" : undefined}
+                      aria-busy={pending || undefined}
                       className="radial-wheel-link"
                       data-active={active}
+                      data-pending={pending}
                       onFocus={() => focusWheelItem(angle)}
-                      onClick={() => closeWheel(false)}
-                      aria-label={item.label === "Messages" && newMessageCount > 0 ? `${item.label}, ${newMessageCount} new messages` : item.label}
+                      onClick={() => {
+                        if (!getAdminNavigationTarget(window.location.href, item.href)) closeWheel(false);
+                      }}
+                      aria-label={`${item.label === "Messages" && newMessageCount > 0 ? `${item.label}, ${newMessageCount} new messages` : item.label}${pending ? ", loading" : ""}`}
                     >
                       <Icon size={19} strokeWidth={1.5} aria-hidden="true" />
-                      <span>{item.shortLabel}</span>
+                      <span className="radial-wheel-label">{item.shortLabel}</span>
+                      {pending && <><span className="radial-wheel-spinner" aria-hidden="true" /><span className="sr-only" role="status" aria-live="polite">Loading {item.label}</span></>}
                       {item.label === "Messages" && newMessageCount > 0 && <span className="radial-message-count" aria-hidden="true">{newMessageCount > 99 ? "99+" : newMessageCount}</span>}
                     </Link>
                   </div>

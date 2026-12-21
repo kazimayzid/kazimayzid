@@ -6,7 +6,7 @@ import Navbar from "../components/navbar/Navbar";
 import ProjectsSection from "@/components/projects/ProjectsSection";
 import ProjectsLoading from "@/components/projects/ProjectsLoading";
 import { Suspense } from "react";
-import Scroll from "../components/scroll/Scroll";
+import SkillsSection from "@/components/SkillsSection";
 import ServicesSection from "@/components/services/ServicesSection";
 import PublicHudBackground from "../components/background/PublicHudBackground";
 import { getPublicHeroSettings } from "@/server/hero-settings";
@@ -33,11 +33,11 @@ export default async function HomePage() {
           <Navbar />
           <Banner settings={heroSettings} />
           <About content={aboutContent} />
-          <Scroll />
+          <SkillsSection />
           <Suspense fallback={<ProjectsLoading />}><ProjectsSection /></Suspense>
           <ServicesSection />
           <ContactMe socialLinks={heroSettings.socialLinks} />
-          <Footer />
+          <Footer socialLinks={heroSettings.socialLinks} />
         </div>
       </main>
       <NavigationPageReady />

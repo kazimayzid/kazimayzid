@@ -10,11 +10,13 @@ import AuthInput from "@/components/admin/auth/AuthInput";
 import AuthButton from "@/components/admin/auth/AuthButton";
 import AuthStatus from "@/components/admin/auth/AuthStatus";
 import { SubmissionGate, validateAdminPassword } from "@/lib/auth/password-reset";
+import { useAdminNavigation } from "@/components/admin/AdminHUD";
 
 type Step = "request" | "password" | "verify" | "done";
 
 export default function SetInitialPassword({ token, authError, verifyStep }: { token?: string; authError?: string; verifyStep: boolean }) {
   const router = useRouter();
+  const startNavigation = useAdminNavigation();
   const resetGate = useRef(new SubmissionGate());
   const setupLinkGate = useRef(new SubmissionGate());
   const verificationGate = useRef(new SubmissionGate());
@@ -103,7 +105,10 @@ export default function SetInitialPassword({ token, authError, verifyStep }: { t
     setStep("done");
     setPhase("success");
     setMessage("Your password was updated successfully. Redirecting to Admin Login…");
-    window.setTimeout(() => router.replace("/admin/login?passwordReset=success"), 900);
+    window.setTimeout(() => {
+      startNavigation("/admin/login?passwordReset=success");
+      router.replace("/admin/login?passwordReset=success");
+    }, 900);
   }
 
   async function sendVerificationCode() {

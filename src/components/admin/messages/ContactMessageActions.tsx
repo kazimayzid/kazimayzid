@@ -6,6 +6,7 @@ import AsyncActionContent from "@/components/ui/AsyncActionContent";
 import ConfirmationDialog from "@/components/admin/ui/ConfirmationDialog";
 import { StatusMessage } from "@/components/admin/AdminHUD";
 import type { ContactMessageActionStatus, ContactMessageStatus } from "@/lib/contact/messages";
+import { useAdminNavigation } from "@/components/admin/AdminHUD";
 
 export default function ContactMessageActions({
   id,
@@ -17,6 +18,7 @@ export default function ContactMessageActions({
   initialStatus: ContactMessageStatus;
 }) {
   const router = useRouter();
+  const startNavigation = useAdminNavigation();
   const [status, setStatus] = useState(initialStatus);
   const [pendingAction, setPendingAction] = useState<ContactMessageActionStatus | null>(null);
   const [error, setError] = useState("");
@@ -64,6 +66,7 @@ export default function ContactMessageActions({
     const body = await response.json().catch(() => null) as { error?: string } | null;
     if (!response.ok) throw new Error(body?.error ?? "Message could not be deleted. Try again.");
     window.dispatchEvent(new Event("admin-messages-updated"));
+    startNavigation("/admin/messages");
     router.replace("/admin/messages");
     router.refresh();
   }
@@ -83,6 +86,7 @@ export default function ContactMessageActions({
       title="Delete this message?"
       description={`This permanently deletes the message from ${senderName}. This action cannot be undone.`}
       confirmLabel="DELETE MESSAGE"
+      pendingLabel="DELETING MESSAGE…"
       successMessage="The message was deleted."
       onOpenChange={setDeleteOpen}
       onConfirm={removeMessage}

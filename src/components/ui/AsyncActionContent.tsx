@@ -10,8 +10,11 @@ type Props = {
 /** Renders one label at a time and adds an indicator only while pending. */
 export default function AsyncActionContent({ children, pending = false, pendingLabel }: Props) {
   return <span className={styles.content}>
-    {pending
-      ? <span className={styles.layer}>{pendingLabel}<span className={styles.spinner} aria-hidden="true" /></span>
-      : <span className={styles.layer}>{children}</span>}
+    <span className={`${styles.layer} ${styles.measure}`} aria-hidden="true">
+      {pending ? children : <>{pendingLabel}<span className={styles.spinnerSpace} /></>}
+    </span>
+    <span className={styles.layer} role={pending ? "status" : undefined} aria-live={pending ? "polite" : undefined} aria-atomic={pending ? true : undefined}>
+      {pending ? <>{pendingLabel}<span className={styles.spinner} aria-hidden="true" /></> : children}
+    </span>
   </span>;
 }

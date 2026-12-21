@@ -279,6 +279,7 @@ export default function HeroSettingsManager({ initial, maxUploadBytes }: Props) 
       title="Remove current CV?"
       description={`This unpublishes and removes ${cv?.fileName ?? "the current CV"} from the public download.`}
       confirmLabel="REMOVE CV"
+      pendingLabel="REMOVING CV…"
       successMessage="The current CV was removed."
       onOpenChange={setRemoveOpen}
       onConfirm={removeCv}

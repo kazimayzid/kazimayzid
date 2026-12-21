@@ -4,9 +4,11 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { authClient } from "@/lib/auth/client";
 import AsyncActionContent from "@/components/ui/AsyncActionContent";
+import { useAdminNavigation } from "@/components/admin/AdminHUD";
 
 export default function AdminSignOut() {
   const router = useRouter();
+  const startNavigation = useAdminNavigation();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(false);
   const pendingRef = useRef(false);
@@ -21,6 +23,7 @@ export default function AdminSignOut() {
         setError(true);
         return;
       }
+      startNavigation("/admin/login");
       router.replace("/admin/login");
       router.refresh();
     } catch {

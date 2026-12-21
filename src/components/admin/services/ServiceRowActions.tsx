@@ -36,6 +36,7 @@ export default function ServiceRowActions({ service }: { service: AdminService }
       title={`Delete “${service.title}”?`}
       description="This removes the service record from the portfolio."
       confirmLabel="DELETE SERVICE"
+      pendingLabel="DELETING SERVICE…"
       successMessage="Service deleted."
       onOpenChange={(open) => { setConfirming(open); if (!open) router.refresh(); }}
       onConfirm={deleteService}

@@ -20,11 +20,12 @@ type Props = {
   items: readonly DropdownMenuItem[];
   iconOnly?: boolean;
   disabled?: boolean;
+  busy?: boolean;
 };
 
-export default function DropdownMenu({ label, items, iconOnly = false, disabled = false }: Props) {
+export default function DropdownMenu({ label, items, iconOnly = false, disabled = false, busy = false }: Props) {
   return <Menu.Root>
-    <Menu.Trigger disabled={disabled} className="hud-button inline-flex min-h-9 items-center justify-center gap-2 px-3 py-1 text-xs" aria-label={label}>
+    <Menu.Trigger disabled={disabled} aria-busy={busy || undefined} className="hud-button inline-flex min-h-9 items-center justify-center gap-2 px-3 py-1 text-xs" aria-label={label}>
       {iconOnly ? <MoreHorizontal aria-hidden="true" size={18} /> : <>{label}<ChevronDown aria-hidden="true" size={14} /></>}
     </Menu.Trigger>
     <Menu.Portal>

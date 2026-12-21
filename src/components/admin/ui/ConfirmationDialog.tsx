@@ -10,6 +10,7 @@ type Props = {
   title: string;
   description: string;
   confirmLabel: string;
+  pendingLabel?: string;
   successMessage: string;
   onOpenChange: (open: boolean) => void;
   onConfirm: () => Promise<void>;
@@ -20,6 +21,7 @@ export default function ConfirmationDialog({
   title,
   description,
   confirmLabel,
+  pendingLabel = "WORKING…",
   successMessage,
   onOpenChange,
   onConfirm,
@@ -70,7 +72,7 @@ export default function ConfirmationDialog({
       {success
         ? <Dialog.Close className="hud-button">DONE</Dialog.Close>
         : <button type="button" disabled={pending} aria-busy={pending || undefined} className="hud-button hud-button-danger" onClick={() => void confirm()}>
-          <AsyncActionContent pending={pending} pendingLabel="WORKING…">{confirmLabel}</AsyncActionContent>
+          <AsyncActionContent pending={pending} pendingLabel={pendingLabel}>{confirmLabel}</AsyncActionContent>
         </button>}
     </div>
   </AdminDialog>;
