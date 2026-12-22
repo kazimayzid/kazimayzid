@@ -2633,6 +2633,29 @@ test("skill flow uses visible Admin rows, normalizes legacy names, and resolves 
   assert.deepEqual(getMissingSkillDefinitions(["React", "Docker"]).map((skill) => skill.id).includes("react"), false);
 });
 
+test("skill flow connects every catalog skill using the preview relationships", () => {
+  const rows = skillCatalog.map((skill, index) => ({
+    id: `db-${skill.id}`,
+    name: skill.name,
+    description: null,
+    icon: null,
+    sortOrder: index,
+    isVisible: true,
+  }));
+  const flow = normalizeSkillFlow(rows);
+  const byId = new Map(flow.map((skill) => [skill.id, skill]));
+
+  assert.equal(flow.length, skillCatalog.length);
+  assert.ok(flow.every((skill) => skill.relatedSkillIds.length > 0), "Every populated skill should highlight at least one related skill.");
+  assert.ok(byId.get("html5")?.relatedSkillIds.includes("css3"));
+  assert.ok(byId.get("javascript")?.relatedSkillIds.includes("typescript"));
+  assert.ok(byId.get("nextjs-app-router")?.relatedSkillIds.includes("nextjs-server-actions"));
+  assert.ok(byId.get("server-side-validation")?.relatedSkillIds.includes("expressjs"));
+  assert.ok(byId.get("docker")?.relatedSkillIds.includes("nodejs"));
+  assert.ok(byId.get("firebase")?.relatedSkillIds.includes("react"));
+  assert.ok(byId.get("ai-assisted-coding-debugging")?.relatedSkillIds.includes("claude"));
+});
+
 test("Admin Skills management remains server-side and owner-protected alongside public rendering", async () => {
   const page = await readFile(new URL("../src/app/page.tsx", import.meta.url), "utf8");
   const service = await readFile(new URL("../src/server/skills.ts", import.meta.url), "utf8");

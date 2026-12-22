@@ -244,7 +244,7 @@ function SectionContent({ result }: { result: SkillResult }) {
           return <div key={stage.key} className="flex min-w-0 flex-col lg:flex-1 lg:flex-row">
             <div className={`${glass} min-w-0 flex-1 border-t-4 p-3.5`} style={{ borderTopColor: stage.hue }}>
               <h3 className="font-semibold">{stage.title}</h3><p className={muted}>{stage.note}</p>
-              <div className="mt-3.5 flex flex-wrap gap-2 lg:flex-col lg:flex-nowrap">{items.length ? nodes(items) : <p className={muted}>No visible skills in this stage.</p>}</div>
+              <div className="mt-3.5 flex flex-row flex-wrap gap-2">{items.length ? nodes(items) : <p className={muted}>No visible skills in this stage.</p>}</div>
             </div>
             {stage.next && <div className="flex h-11 shrink-0 items-center justify-center gap-1 text-xs lg:h-auto lg:w-14 lg:flex-col" style={{ color: stage.hue }}><span>{stage.next}</span><span aria-hidden="true" className="h-6 w-0.5 animate-pulse bg-current motion-reduce:animate-none lg:h-0.5 lg:w-full" /></div>}
           </div>;
