@@ -1,0 +1,60 @@
+.window {
+  position: relative;
+  overflow: clip;
+  isolation: isolate;
+  overflow-wrap: anywhere;
+}
+
+.layer { display: flow-root; }
+.layer :global(.footer-cta-button) { max-width: 100%; }
+.layer :global(.footer-cta-copy) { min-width: 0; }
+.layer a { scroll-margin-block: calc(var(--public-nav-reservation) + 20px) 24px; }
+
+.edge {
+  container-type: inline-size;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  text-align: center;
+}
+
+.word {
+  display: block;
+  font: 800 25cqw/.89 var(--public-font-display);
+  letter-spacing: -.055em;
+  padding-right: .055em;
+  color: var(--accent-strong);
+  background: linear-gradient(175deg, var(--accent-strong), var(--accent) 55%, var(--accent-soft));
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  opacity: .32;
+}
+
+/* Keep server HTML in flow, including for tall panels and keyboard traversal. */
+.window:not([data-reveal]) .layer,
+.window:not([data-reveal]) .word,
+.window:has(:focus-visible) .layer,
+.window:has(:focus-visible) .word {
+  transform: none !important;
+}
+.window:not([data-reveal]) .layer,
+.window:has(:focus-visible) .layer { opacity: 1 !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .layer, .word { transform: none !important; }
+  .layer { opacity: 1 !important; }
+}
+
+@media (min-width: 701px) {
+  .layer :global(.portfolio-footer) { margin-block: 28px 14px; }
+  .word { font-size: min(24cqw, 32svh); line-height: .8; letter-spacing: -.035em; }
+}
+
+@media (min-width: 701px) and (max-height: 800px) {
+  .word { font-size: min(23cqw, 27svh); }
+  .layer :global(.footer-cta-wrap) { padding-block: 14px; }
+}
+
+@media (max-width: 700px) {
+  .edge { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
+}

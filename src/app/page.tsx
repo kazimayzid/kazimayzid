@@ -30,14 +30,14 @@ export default async function HomePage() {
         <PublicHudBackground />
         <FloatingContactLinks socialLinks={heroSettings.socialLinks} />
         <div className="portfolio-content">
-          <Navbar />
+          <Navbar showAboutTeaser={aboutContent.details?.showTeaser} />
           <Banner settings={heroSettings} />
           <About content={aboutContent} />
           <SkillsSection />
           <Suspense fallback={<ProjectsLoading />}><ProjectsSection /></Suspense>
           <ServicesSection />
           <ContactMe socialLinks={heroSettings.socialLinks} />
-          <Footer socialLinks={heroSettings.socialLinks} />
+          <Footer reveal showAboutTeaser={aboutContent.details?.showTeaser} socialLinks={heroSettings.socialLinks} />
         </div>
       </main>
       <NavigationPageReady />

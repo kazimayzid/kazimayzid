@@ -88,6 +88,24 @@
   line-height: 1.35;
 }
 
+/* Reserve the final line count while the introduction types. */
+.introduction { display: grid; }
+.introduction > span { grid-area: 1 / 1; }
+.measure { visibility: hidden; }
+.actions > span, .socialLinks > span { display: flex; }
+
+.actions > span:focus-within, .socialLinks > span:focus-within, .heroMeta:focus-within {
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+@media (scripting: none), (prefers-reduced-motion: reduce) {
+  .headline, .role, .introduction, .actions > span, .socialLinks > span, .heroMeta, .heroVisual {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
 .introduction {
   max-width: 49ch;
   min-height: 8.3em;

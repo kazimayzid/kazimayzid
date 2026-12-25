@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { aboutMutationSchema } from "@/lib/about/schema";
-import { getAdminAccess } from "@/server/admin";
+import { getDb } from "@/server/db";
+import { getAdminAccess, userAssetPrefix } from "@/server/admin";
 import { isSameOriginMutation } from "@/server/request-security";
 import { saveAboutContent } from "@/server/about-content";
 
@@ -25,8 +26,18 @@ export async function PUT(request: Request) {
   }
 
   try {
+    const photoId = parsed.data.content.details?.photoId;
+    if (photoId && parsed.data.intent !== "UNPUBLISH") {
+      const image = await getDb().media.findFirst({
+        where: { id: photoId, provider: "NEON", resourceType: "IMAGE",
+          storageKey: { startsWith: userAssetPrefix(access.user.id) } },
+        select: { id: true },
+      });
+      if (!image) return Response.json({ error: "Choose an available profile image or restore the default photo." }, { status: 400 });
+    }
     const settings = await saveAboutContent(parsed.data.content, parsed.data.intent);
     revalidatePath("/");
+    revalidatePath("/about");
     revalidatePath("/admin/settings/about");
     return Response.json(settings, { headers: { "Cache-Control": "private, no-store" } });
   } catch {

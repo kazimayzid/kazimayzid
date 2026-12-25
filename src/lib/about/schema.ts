@@ -7,7 +7,38 @@ export const ABOUT_MAX_HEADING_LENGTH = 120;
 export const ABOUT_MAX_PARAGRAPH_LENGTH = 3000;
 export const ABOUT_MAX_PARAGRAPHS = 12;
 
+const text = (max = 160) => z.string().trim().max(max);
+const required = (max: number, label: string) => text(max).min(1, `Enter ${label}.`);
+
+export const educationSchema = z.object({
+  degree: required(160, "a qualification"), institution: required(180, "an institution"),
+  subject: text(), period: text(80), status: text(80), description: text(1000), visible: z.boolean(),
+}).strict();
+
+const detailsSchema = z.object({
+  fullName: required(120, "a name"), title: required(120, "a professional title"),
+  photoId: z.uuid().nullable(), intro: required(600, "a short introduction"),
+  location: text(), languages: text(), focus: text(300), interests: text(300),
+  education: z.array(educationSchema).max(20),
+  journeyIntro: text(600), highlight: text(400), milestones: text(2000),
+  currentFocus: text(1000), goals: text(1000), beyond: text(3000), showBeyond: z.boolean(),
+  teaserHeading: required(120, "a teaser heading"), teaserDescription: required(500, "a teaser description"),
+  teaserLabel: required(80, "a teaser button label"), showTeaser: z.boolean(),
+}).strict();
+
+export type AboutDetails = z.infer<typeof detailsSchema>;
+export const defaultDetails: AboutDetails = {
+  fullName: "Kazi Mayzid", title: "Full-stack Developer", photoId: null,
+  intro: "I enjoy following a problem from the first sketch of an interface to the data and server logic behind it.",
+  location: "", languages: "", focus: "", interests: "", education: [],
+  journeyIntro: "", highlight: "", milestones: "", currentFocus: "", goals: "", beyond: "", showBeyond: false,
+  teaserHeading: "A Little More About Me",
+  teaserDescription: "Curious about the person behind the projects? Explore my background, education, interests, and the journey that continues to shape me as a developer.",
+  teaserLabel: "Discover More About Me", showTeaser: true,
+};
+
 export const aboutContentSchema = z.object({
+  details: detailsSchema.optional(),
   sectionLabel: z.string().trim().min(1, "Enter a section label.").max(ABOUT_MAX_SECTION_LABEL_LENGTH),
   heading: z.string().trim().min(1, "Enter a section heading.").max(ABOUT_MAX_HEADING_LENGTH),
   paragraphs: z.array(

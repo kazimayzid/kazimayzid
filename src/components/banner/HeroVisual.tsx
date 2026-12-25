@@ -1,7 +1,9 @@
 "use client";
 
 import { memo, useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent } from "react";
+import Image from "next/image";
 import { motion, useMotionValue, useReducedMotion, useSpring, useTransform } from "motion/react";
+import profilePhoto from "@/assets/mayzidpic.jpg";
 import styles from "./HeroVisual.module.css";
 
 type Seg = [cls: keyof typeof COLORS, text: string];
@@ -145,7 +147,9 @@ function HeroVisual({
           </div>
           <div className={styles.previewBody}>
             <motion.span {...fade(on(4))} className={styles.live}>● Live</motion.span>
-            <motion.div {...fade(on(0))} className={styles.avatar} />
+            <motion.div {...fade(on(0))} className={styles.avatar}>
+              <Image src={profilePhoto} alt="Kazi Mayzid" width={profilePhoto.width} height={profilePhoto.height} className={styles.avatarImage} />
+            </motion.div>
             <motion.div {...fade(on(1))} className={styles.previewName}>{name}</motion.div>
             <motion.div {...fade(on(2))} className={styles.previewRole}>{role}</motion.div>
             <motion.div {...fade(on(3))} className={styles.techList}>

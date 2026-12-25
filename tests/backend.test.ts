@@ -20,7 +20,7 @@ import { getCvDownloadName } from "../src/server/hero-settings";
 import { detectProjectImageType } from "../src/server/project-media";
 import { isSameOriginMutation } from "../src/server/request-security";
 import { MAX_ADMIN_PASSWORD_LENGTH, MIN_ADMIN_PASSWORD_LENGTH, SubmissionGate, submitPasswordResetRequest, validateAdminPassword } from "../src/lib/auth/password-reset";
-import { ABOUT_CONTENT_KEY, aboutContentSchema, aboutMutationSchema, defaultAboutContent } from "../src/lib/about/schema";
+import { ABOUT_CONTENT_KEY, aboutContentSchema, aboutMutationSchema, defaultAboutContent, defaultDetails } from "../src/lib/about/schema";
 import { getPublicAboutContent, saveAboutContent } from "../src/server/about-content";
 import { buildEmailUrl, buildTelephoneUrl, buildWhatsAppUrl, getPublicTelegramUrl, getPublicWhatsAppUrl, publicContactConfig } from "../src/data/public-contact";
 import { contactSubmissionSchema } from "../src/lib/contact/schema";
@@ -2234,9 +2234,10 @@ test("About cleanup, Hero projects CTA, and public Lenis scrolling stay correctl
   ]);
 
   assert.doesNotMatch(about, /Download Resume|resume-control/);
-  assert.match(about, /content\.sectionLabel/);
-  assert.match(about, /content\.heading/);
-  assert.match(about, /content\.paragraphs\.map/);
+  assert.match(about, /href="\/about"/);
+  assert.match(about, /details\.showTeaser/);
+  assert.doesNotMatch(about, /content\.paragraphs|AboutPortrait/);
+  assert.match(homePage, /<Banner settings=\{heroSettings\} \/>\s*<About content=/);
   assert.match(homePage, /<PublicLenisRoot>/);
   assert.doesNotMatch(adminLayout, /PublicLenisRoot|ReactLenis/);
   assert.match(lenisRoot, /options=\{\{ autoRaf: false, anchors: true, respectReducedMotion: true \}\}/);
@@ -2514,10 +2515,10 @@ test("Admin modules reuse the transparent HUD surface and control variants", asy
   assert.doesNotMatch(css, /backdrop-filter: blur\(20px\)/);
 });
 
-test("particle portrait is mounted once in About and pauses outside the viewport", async () => {
+test("About page uses published profile data and the reusable particle portrait and pauses outside the viewport", async () => {
   const [banner, about, aboutPortrait, portrait, indexStyles, aboutStyles, page] = await Promise.all([
     readFile(new URL("../src/components/banner/Banner.jsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/components/about/About.jsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/app/about/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../src/components/about/AboutPortrait.tsx", import.meta.url), "utf8"),
     readFile(new URL("../src/components/banner/ParticlePortrait.tsx", import.meta.url), "utf8"),
     readFile(new URL("../src/index.css", import.meta.url), "utf8"),
@@ -2527,7 +2528,12 @@ test("particle portrait is mounted once in About and pauses outside the viewport
 
   assert.doesNotMatch(banner, /ParticlePortrait|portraitMotion/);
   assert.match(about, /content\.paragraphs\.map/);
-  assert.match(about, /<AboutPortrait\s*\/>/);
+  assert.match(about, /<ProfilePhoto/);
+  assert.match(about, /getPublicAboutContent\(\)/);
+  assert.match(about, /cvAvailable &&/);
+  assert.match(about, /href="\/api\/cv\/download"/);
+  assert.match(about, /d\.education\.filter\(entry => entry.visible\)/);
+  assert.match(about, /d\.showBeyond && d\.beyond/);
   assert.equal((aboutPortrait.match(/<ParticlePortrait\s*\/>/g) ?? []).length, 1);
   assert.match(aboutPortrait, /whileInView/);
   assert.match(aboutPortrait, /useReducedMotion/);
@@ -2675,6 +2681,19 @@ test("Admin Skills management remains server-side and owner-protected alongside 
   assert.match(adminPage, /getAdminSkills\(\)/);
 });
 
+test("Skills transfer defaults to a read-only audit and only creates validated missing rows in apply mode", async () => {
+  const script = await readFile(new URL("../scripts/transfer-skills.ts", import.meta.url), "utf8");
+  assert.match(script, /const apply = args\.includes\("--apply"\)/);
+  assert.match(script, /if \(!apply \|\| !plan\.INSERT\.length\) return/);
+  assert.match(script, /if \(planSignature\(currentPlan\) !== planSignature\(plan\)\)/);
+  assert.match(script, /tx\.skill\.createMany/);
+  assert.match(script, /Prisma\.TransactionIsolationLevel\.Serializable/);
+  assert.doesNotMatch(script, /tx\.skill\.(?:update|delete|upsert)\(/);
+  for (const field of ["id", "name", "description", "icon", "iconMediaId", "proficiency", "featured", "sortOrder", "isVisible", "createdAt", "updatedAt"]) {
+    assert.match(script, new RegExp(`\\b${field}: row\\.${field}\\b`));
+  }
+});
+
 test("public navigation and section tracking include the restored Skills section", async () => {
   const page = await readFile(new URL("../src/app/page.tsx", import.meta.url), "utf8");
   const navigation = await readFile(new URL("../src/data/public-navigation.ts", import.meta.url), "utf8");
@@ -2691,4 +2710,15 @@ test("public navigation and section tracking include the restored Skills section
   assert.match(navbar, /for \(const \{ id \} of publicNavigation\)/);
   assert.match(footerSchema, /id: "skills", label: "Skills", href: "\/#skills"/);
   assert.match(footerManager, /skills:\s*\[\{ value: "\/#skills"/);
+});
+
+test("About details preserve ordered education, optional fields and legacy content", () => {
+  const item = { degree: "Degree", institution: "School", subject: "", period: "", status: "", description: "", visible: false };
+  const details = { ...defaultDetails, showTeaser: false, education: [item, { ...item, degree: "Second", visible: true }] };
+  const content = { ...defaultAboutContent, details };
+  assert.deepEqual(aboutContentSchema.parse(content), content);
+  assert.deepEqual(aboutContentSchema.parse(defaultAboutContent), defaultAboutContent);
+  for (const patch of [{ photoId: "../private" }, { education: [{ ...item, institution: "" }] }, { teaserLabel: " " }, { showBeyond: "true" }]) {
+    assert.equal(aboutContentSchema.safeParse({ ...content, details: { ...details, ...patch } }).success, false);
+  }
 });

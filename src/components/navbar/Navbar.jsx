@@ -15,17 +15,17 @@ function NavigationAnchor({ href, className, onClick, children, ariaLabel, ariaC
     : <a href={href} {...shared}>{children}</a>;
 }
 
-export default function Navbar() {
+export default function Navbar({ showAboutTeaser = true }) {
   const [activeId, setActiveId] = useState("banner");
   const pathname = usePathname();
   const navigationLinks = publicNavigation.map((item) => ({
     ...item,
-    href: pathname === "/" ? `#${item.id}` : `/#${item.id}`,
+    href: item.id === "about" && (!showAboutTeaser || pathname !== "/") ? "/about" : pathname === "/" ? `#${item.id}` : `/#${item.id}`,
   }));
 
   useEffect(() => {
     if (pathname !== "/") {
-      setActiveId(pathname === "/projects" ? "projects" : "banner");
+      setActiveId(pathname === "/about" ? "about" : pathname === "/projects" ? "projects" : "banner");
       return;
     }
     let frame = 0;

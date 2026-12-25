@@ -26,6 +26,8 @@ function getAnchorElement(target: EventTarget | null): HTMLAnchorElement | null 
 
 export default function NavigationLoadingProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<NavigationLoadingSession | null>(null);
+  // A finished session still covers the page until Motion completes its exit.
+  const [overlayPresent, setOverlayPresent] = useState(false);
   const activeSession = useRef<NavigationLoadingSession | null>(null);
   const lastCommittedRoute = useRef<string | null>(null);
   const sequence = useRef(0);
@@ -52,6 +54,7 @@ export default function NavigationLoadingProvider({ children }: { children: Reac
 
     activeSession.current = next;
     document.documentElement.setAttribute(NAVIGATION_FLAG, "true");
+    setOverlayPresent(true);
     setSession(next);
   }, []);
 
@@ -125,12 +128,14 @@ export default function NavigationLoadingProvider({ children }: { children: Reac
     return () => window.clearTimeout(timeout);
   }, [finish, session]);
 
-  const contextValue = { pageReady };
+  const contextValue = { pageReady, overlayPresent };
 
   return (
     <NavigationLoadingContext.Provider value={contextValue}>
       {children}
-      <AnimatePresence>
+      <AnimatePresence onExitComplete={() => {
+        if (!activeSession.current) setOverlayPresent(false);
+      }}>
         {session && <NavigationLoadingOverlay session={session} onFinish={finish} />}
       </AnimatePresence>
       <NavigationLoadingAnnouncement active={Boolean(session)} />

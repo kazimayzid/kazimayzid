@@ -3,6 +3,7 @@
 import { createContext, useContext } from "react";
 
 export type NavigationLoadingContextValue = {
+  overlayPresent: boolean;
   pageReady: (committedHref: string) => void;
 };
 

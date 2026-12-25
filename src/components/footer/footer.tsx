@@ -1,5 +1,6 @@
 import { createElement } from "react";
 import { Facebook, Github, Globe, Instagram, Link2, Linkedin, Mail, MessageCircle, Send, Twitter, Youtube, type LucideIcon } from "lucide-react";
+import FooterReveal from "./FooterReveal";
 import NavbarBrand from "@/components/navbar/NavbarBrand";
 import { defaultFooterSettings } from "@/lib/footer/schema";
 import { getFooterSettings, getPublicFooterData, type PublicFooterSocialLink } from "@/server/footer-settings";
@@ -9,7 +10,7 @@ const socialIcons: Record<string, LucideIcon> = {
   youtube: Youtube, facebook: Facebook, telegram: Send, whatsapp: MessageCircle, website: Globe, other: Link2,
 };
 
-function SocialProfiles({ links }: { links: PublicFooterSocialLink[] }) {
+export function SocialProfiles({ links }: { links: PublicFooterSocialLink[] }) {
   return <div className="footer-socials" aria-label="Social profiles">
     {links.map(({ platform, href, label }) => {
       const Icon = socialIcons[platform] ?? Link2;
@@ -21,7 +22,7 @@ function SocialProfiles({ links }: { links: PublicFooterSocialLink[] }) {
   </div>;
 }
 
-export default async function Footer({ socialLinks }: { socialLinks?: PublicFooterSocialLink[] }) {
+export default async function Footer({ socialLinks, showAboutTeaser = false, hideCta = false, reveal = false }: { reveal?: boolean; showAboutTeaser?: boolean; hideCta?: boolean; socialLinks?: PublicFooterSocialLink[] }) {
   let settings = defaultFooterSettings;
   let profiles = socialLinks;
   try {
@@ -40,8 +41,9 @@ export default async function Footer({ socialLinks }: { socialLinks?: PublicFoot
     ? "© " + new Date().getFullYear() + " " + settings.copyrightText
     : settings.copyrightText;
 
-  return <footer className="portfolio-footer">
-    {settings.ctaEnabled && <section className="footer-cta-wrap" aria-labelledby="footer-cta-heading">
+  const destination = (url: string) => url === "/#about" && !showAboutTeaser ? "/about" : url;
+  const footer = <footer className="portfolio-footer">
+    {!hideCta && settings.ctaEnabled && <section className="footer-cta-wrap" aria-labelledby="footer-cta-heading">
       <div className="footer-cta-panel">
         <span className="footer-cta-glow" aria-hidden="true" />
         <div className="footer-cta-copy">
@@ -49,7 +51,7 @@ export default async function Footer({ socialLinks }: { socialLinks?: PublicFoot
           <h2 id="footer-cta-heading">{settings.ctaHeading}</h2>
           <p>{settings.ctaDescription}</p>
         </div>
-        <a className="footer-cta-button" href={settings.ctaDestination}>{settings.ctaButtonLabel}<span aria-hidden="true">↗</span></a>
+        <a className="footer-cta-button" href={destination(settings.ctaDestination)}>{settings.ctaButtonLabel}<span aria-hidden="true">↗</span></a>
       </div>
     </section>}
     {settings.mainVisible && <div className="footer-main">
@@ -59,7 +61,7 @@ export default async function Footer({ socialLinks }: { socialLinks?: PublicFoot
       </section>
       {settings.navigationEnabled && <nav className="footer-navigation" aria-label="Footer navigation">
         <h2>Explore</h2>
-        <ul>{settings.navigationLinks.filter((link) => link.visible).map((link) => <li key={link.id}><a href={link.href}>{link.label}</a></li>)}</ul>
+        <ul>{settings.navigationLinks.filter((link) => link.visible).map((link) => <li key={link.id}><a href={destination(link.href)}>{link.label}</a></li>)}</ul>
       </nav>}
       {settings.socialEnabled && <section className="footer-connect" aria-labelledby="footer-connect-heading">
         <h2 id="footer-connect-heading">Connect</h2>
@@ -71,4 +73,5 @@ export default async function Footer({ socialLinks }: { socialLinks?: PublicFoot
       {settings.creditVisible && settings.creditText && <p className="footer-credit">{settings.creditText}</p>}
     </div>
   </footer>;
+  return reveal ? <FooterReveal>{footer}</FooterReveal> : footer;
 }

@@ -4,12 +4,15 @@ import { useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { StatusMessage } from "@/components/admin/AdminHUD";
+import AboutDetailsEditor from "./AboutDetailsEditor";
 import AsyncActionContent from "@/components/ui/AsyncActionContent";
 import {
   ABOUT_MAX_HEADING_LENGTH,
   ABOUT_MAX_PARAGRAPHS,
   ABOUT_MAX_PARAGRAPH_LENGTH,
   ABOUT_MAX_SECTION_LABEL_LENGTH,
+  defaultDetails,
+  type AboutDetails,
   type AboutContent,
   type AboutMutationIntent,
   type AboutPublicationState,
@@ -42,6 +45,35 @@ export default function AboutSettingsManager(initial: Props) {
   const [message, setMessage] = useState("");
   const [tone, setTone] = useState<"info" | "error" | "success">("info");
   const pendingRef = useRef(false);
+
+  const [uploading, setUploading] = useState(false);
+
+  function change(patch: Partial<AboutDetails>) {
+    setContent(current => ({ ...current, details: { ...(current.details ?? defaultDetails), ...patch } }));
+  }
+
+  async function upload(file: File) {
+    if (pendingRef.current) return;
+    pendingRef.current = true;
+    setUploading(true);
+    setMessage("");
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const response = await fetch("/api/admin/projects/media", { method: "POST", body });
+      const result = await response.json();
+      if (!response.ok || !result.media?.id) throw new Error(result.error || "Upload failed.");
+      change({ photoId: result.media.id });
+      setTone("info");
+      setMessage("Photo uploaded. Publish to show it on the About page.");
+    } catch (error) {
+      setTone("error");
+      setMessage(error instanceof Error ? error.message : "Upload failed.");
+    } finally {
+      setUploading(false);
+      pendingRef.current = false;
+    }
+  }
 
   function updateParagraph(index: number, paragraph: string) {
     setContent((current) => ({
@@ -97,18 +129,20 @@ export default function AboutSettingsManager(initial: Props) {
         <div>
           <p className="hud-muted text-[10px] font-bold tracking-[.2em]">PUBLIC SITE CONTENT</p>
           <h2 className="hud-display mt-2 text-lg">ABOUT ME</h2>
-          <p className="hud-muted mt-2 max-w-2xl text-sm">Edit the public section label, heading, and ordered biography paragraphs. Text is rendered as plain text; HTML is not accepted.</p>
+          <p className="hud-muted mt-2 max-w-2xl text-sm">Edit the homepage teaser and full About page together. Public text is displayed as plain text.</p>
         </div>
         <span className="rounded-full border hud-border-subtle px-3 py-1 text-[10px] font-semibold tracking-wider text-cyan-100">{publicationLabel(publicationState, hasStoredSetting)}</span>
       </div>
 
-      {!hasStoredSetting && <p className="hud-panel hud-muted rounded-xl p-3 text-sm" role="status">The existing About text is currently serving as the safe public fallback. Review and apply the About seed migration to save it in this database.</p>}
+      {!hasStoredSetting && <p className="hud-panel hud-muted rounded-xl p-3 text-sm" role="status">The existing About text is currently serving as the safe public fallback. Save a draft or publish to store your changes.</p>}
 
+      <fieldset disabled={uploading || pending !== null} className="grid min-w-0 gap-5">
+      <AboutDetailsEditor details={content.details ?? defaultDetails} change={change} upload={upload} uploading={uploading} />
       <div className="grid gap-4 md:grid-cols-2">
-        <label className="grid gap-2 text-xs text-cyan-50">Section label
+        <label className="grid gap-2 text-xs text-cyan-50">Section label (profile)
           <input className="hud-input" value={content.sectionLabel} maxLength={ABOUT_MAX_SECTION_LABEL_LENGTH} onChange={(event) => setContent((current) => ({ ...current, sectionLabel: event.target.value }))} />
         </label>
-        <label className="grid gap-2 text-xs text-cyan-50">Section heading
+        <label className="grid gap-2 text-xs text-cyan-50">Section heading (journey)
           <input className="hud-input" value={content.heading} maxLength={ABOUT_MAX_HEADING_LENGTH} onChange={(event) => setContent((current) => ({ ...current, heading: event.target.value }))} />
         </label>
       </div>
@@ -135,12 +169,13 @@ export default function AboutSettingsManager(initial: Props) {
         </div>
       </section>
 
+      </fieldset>
       <div className="flex flex-wrap items-center justify-between gap-4 border-t hud-border-subtle pt-5">
         {message ? <StatusMessage tone={tone}>{message}</StatusMessage> : <span className="hud-muted text-xs">Draft saves do not change the public About section.</span>}
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="hud-button hud-button-secondary" disabled={pending !== null} aria-busy={pending === "DRAFT" || undefined} onClick={() => void save("DRAFT")}><AsyncActionContent pending={pending === "DRAFT"} pendingLabel="SAVING DRAFT…">SAVE DRAFT</AsyncActionContent></button>
-          {hasStoredSetting && publicationState !== "DRAFT" && <button type="button" className="hud-button hud-button-danger" disabled={pending !== null} aria-busy={pending === "UNPUBLISH" || undefined} onClick={() => void save("UNPUBLISH")}><AsyncActionContent pending={pending === "UNPUBLISH"} pendingLabel="UNPUBLISHING…">UNPUBLISH</AsyncActionContent></button>}
-          <button type="button" className="hud-button" disabled={pending !== null} aria-busy={pending === "PUBLISH" || undefined} onClick={() => void save("PUBLISH")}><AsyncActionContent pending={pending === "PUBLISH"} pendingLabel="PUBLISHING…">PUBLISH</AsyncActionContent></button>
+          <button type="button" className="hud-button hud-button-secondary" disabled={uploading || pending !== null} aria-busy={pending === "DRAFT" || undefined} onClick={() => void save("DRAFT")}><AsyncActionContent pending={pending === "DRAFT"} pendingLabel="SAVING DRAFT…">SAVE DRAFT</AsyncActionContent></button>
+          {hasStoredSetting && publicationState !== "DRAFT" && <button type="button" className="hud-button hud-button-danger" disabled={uploading || pending !== null} aria-busy={pending === "UNPUBLISH" || undefined} onClick={() => void save("UNPUBLISH")}><AsyncActionContent pending={pending === "UNPUBLISH"} pendingLabel="UNPUBLISHING…">UNPUBLISH</AsyncActionContent></button>}
+          <button type="button" className="hud-button" disabled={uploading || pending !== null} aria-busy={pending === "PUBLISH" || undefined} onClick={() => void save("PUBLISH")}><AsyncActionContent pending={pending === "PUBLISH"} pendingLabel="PUBLISHING…">PUBLISH</AsyncActionContent></button>
         </div>
       </div>
     </section>

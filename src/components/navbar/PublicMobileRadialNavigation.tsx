@@ -1,9 +1,10 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useReducedMotion } from "motion/react";
 import { createPortal } from "react-dom";
+import { useLenis } from "lenis/react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { X } from "lucide-react";
 import type { PublicNavigationItem } from "@/data/public-navigation";
 import ThemeToggle from "@/components/navbar/ThemeToggle";
@@ -13,7 +14,6 @@ import { useWheelRotation } from "@/hooks/use-wheel-rotation";
 const WHEEL_ID = "public-mobile-wheel";
 const POSITION_STORAGE_KEY = "portfolio-mobile-wheel-position-v1";
 const STEP = 45;
-const DRAG_THRESHOLD = 8;
 const TRIGGER_DRAG_THRESHOLD = 6;
 const TRIGGER_SIZE = 60;
 const TRIGGER_MARGIN = 16;
@@ -70,74 +70,57 @@ export default function PublicMobileRadialNavigation({
 }) {
   const reduceMotion = useReducedMotion() ?? false;
   const [isMobile, setIsMobile] = useState(false);
-  const [portalReady, setPortalReady] = useState(false);
+  const lenis = useLenis();
   const [open, setOpen] = useState(false);
   const [side, setSide] = useState<TriggerSide>("right");
   const [yRatio, setYRatio] = useState(1);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [safeArea, setSafeArea] = useState<SafeArea>({ top: 0, right: 0, bottom: 0, left: 0 });
-  const [wheelAnchor, setWheelAnchor] = useState<TriggerPoint | null>(null);
-  const [dragPoint, setDragPoint] = useState<TriggerPoint | null>(null);
   const [triggerDragging, setTriggerDragging] = useState(false);
-  const [triggerSnapping, setTriggerSnapping] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const wheelRef = useRef<HTMLDivElement>(null);
   const triggerPointerRef = useRef<TriggerPointer | null>(null);
   const suppressTriggerClickRef = useRef(false);
-  const triggerTimerRef = useRef<number | null>(null);
   const clickTimerRef = useRef<number | null>(null);
-  const triggerTop = dragPoint?.y ?? triggerTopFromRatio(yRatio, viewport.height);
-  const triggerLeft = dragPoint?.x ?? (side === "left"
+  const triggerTop = triggerTopFromRatio(yRatio, viewport.height);
+  const triggerLeft = (side === "left"
     ? TRIGGER_MARGIN
     : Math.max(TRIGGER_MARGIN, viewport.width - TRIGGER_SIZE - TRIGGER_MARGIN));
-  const expectedAnchor = getClampedTriggerAnchor(triggerLeft, triggerTop, viewport, safeArea);
-  const anchor = wheelAnchor ?? expectedAnchor;
+  const anchor = getClampedTriggerAnchor(triggerLeft, triggerTop, viewport, safeArea);
   const wheelLayout = getWheelLayout(anchor, side);
   const revealAngle = wheelLayout.startAngle + WHEEL_ARC_SPAN / 2;
   const hintLeft = clamp(anchor.x - WHEEL_SIZE / 2, safeArea.left + 8, Math.max(safeArea.left + 8, viewport.width - safeArea.right - 140));
   const hintTop = clamp(anchor.y - WHEEL_SIZE / 2 - 22, safeArea.top + 8, Math.max(safeArea.top + 8, viewport.height - safeArea.bottom - 18));
-  const { rotation, snapping, dragging, handlers, rotateBy, revealItem, spinIn, setRotationTo } = useWheelRotation(wheelRef, {
+  const { dragging, handlers, rotateBy, revealItem, setRotation, cancelDrag } = useWheelRotation(wheelRef, {
     step: STEP,
-    initial: -90,
+    reducedMotion: reduceMotion,
     ignoreSelector: "[data-wheel-hub]",
     dragThreshold: 8,
   });
 
+  const restoreFocusRef = useRef(false);
   const closeWheel = useCallback((restoreFocus = true) => {
+    restoreFocusRef.current = restoreFocus;
+    cancelDrag();
     setOpen(false);
-    if (restoreFocus && isMobile) requestAnimationFrame(() => triggerRef.current?.focus());
-  }, [isMobile]);
-
-  const openWheel = useCallback(() => {
-    const rect = triggerRef.current?.getBoundingClientRect();
-    const anchor = rect
-      ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
-      : getClampedTriggerAnchor(triggerLeft, triggerTop, viewport, safeArea);
-    const layout = getWheelLayout(anchor, side);
-    setWheelAnchor(anchor);
-    if (reduceMotion) setRotationTo(layout.startAngle, true);
-    else {
-      setRotationTo(layout.startAngle, false);
-      spinIn();
-    }
-    setOpen(true);
-  }, [links.length, reduceMotion, safeArea, setRotationTo, side, spinIn, triggerLeft, triggerTop, viewport]);
+  }, [cancelDrag]);
 
   const handleTriggerPointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    if (open || event.button !== 0) return;
+    if (open || !event.isPrimary || event.button !== 0) return;
+    suppressTriggerClickRef.current = false;
+    const rect = event.currentTarget.getBoundingClientRect();
     triggerPointerRef.current = {
       id: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
-      startLeft: triggerLeft,
-      startTop: triggerTop,
+      startLeft: rect.left + rect.width / 2 - TRIGGER_SIZE / 2,
+      startTop: rect.top + rect.height / 2 - TRIGGER_SIZE / 2,
       left: triggerLeft,
       top: triggerTop,
       moved: false,
     };
-    setTriggerSnapping(false);
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
     } catch {
@@ -151,12 +134,13 @@ export default function PublicMobileRadialNavigation({
     const deltaX = event.clientX - track.startX;
     const deltaY = event.clientY - track.startY;
     if (!track.moved && Math.hypot(deltaX, deltaY) <= TRIGGER_DRAG_THRESHOLD) return;
+    if (!track.moved) setTriggerDragging(true);
     track.moved = true;
     event.preventDefault();
     track.left = clamp(track.startLeft + deltaX, TRIGGER_MARGIN, Math.max(TRIGGER_MARGIN, viewport.width - TRIGGER_SIZE - TRIGGER_MARGIN));
     track.top = clamp(track.startTop + deltaY, TRIGGER_MARGIN, Math.max(TRIGGER_MARGIN, viewport.height - TRIGGER_SIZE - TRIGGER_MARGIN));
-    setTriggerDragging(true);
-    setDragPoint({ x: track.left, y: track.top });
+    event.currentTarget.style.setProperty("--drag-x", `${track.left}px`);
+    event.currentTarget.style.setProperty("--drag-y", `${track.top}px`);
   };
 
   const finishTriggerPointer = (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -172,9 +156,9 @@ export default function PublicMobileRadialNavigation({
     const savedPosition = { side: nextSide, y: nextY };
     setSide(nextSide);
     setYRatio(nextY);
-    setDragPoint(null);
+    event.currentTarget.style.removeProperty("--drag-x");
+    event.currentTarget.style.removeProperty("--drag-y");
     setTriggerDragging(false);
-    setTriggerSnapping(true);
     try {
       window.localStorage.setItem(POSITION_STORAGE_KEY, JSON.stringify(savedPosition));
     } catch {
@@ -183,8 +167,6 @@ export default function PublicMobileRadialNavigation({
     suppressTriggerClickRef.current = true;
     if (clickTimerRef.current !== null) window.clearTimeout(clickTimerRef.current);
     clickTimerRef.current = window.setTimeout(() => { suppressTriggerClickRef.current = false; }, 120);
-    if (triggerTimerRef.current !== null) window.clearTimeout(triggerTimerRef.current);
-    triggerTimerRef.current = window.setTimeout(() => setTriggerSnapping(false), 320);
   };
 
   const handleTriggerClick = (event: ReactMouseEvent<HTMLButtonElement>) => {
@@ -194,11 +176,11 @@ export default function PublicMobileRadialNavigation({
       suppressTriggerClickRef.current = false;
       return;
     }
-    openWheel();
+    setRotation(wheelLayout.startAngle);
+    setOpen(true);
   };
 
   useEffect(() => {
-    setPortalReady(true);
     const breakpoint = window.matchMedia("(max-width: 700px)");
     const safeAreaProbe = document.createElement("div");
     safeAreaProbe.style.position = "fixed";
@@ -218,10 +200,20 @@ export default function PublicMobileRadialNavigation({
         left: Number.parseFloat(style.paddingLeft) || 0,
       };
     };
+    let frame = 0;
     const updateViewport = () => {
+      frame = 0;
       setIsMobile(breakpoint.matches);
-      setViewport({ width: window.innerWidth, height: window.visualViewport?.height ?? window.innerHeight });
-      setSafeArea(readSafeArea());
+      if (!breakpoint.matches) return;
+      const width = window.innerWidth;
+      const height = window.visualViewport?.height ?? window.innerHeight;
+      const safe = readSafeArea();
+      setViewport(prev => prev.width === width && prev.height === height ? prev : { width, height });
+      setSafeArea(prev => prev.top === safe.top && prev.bottom === safe.bottom &&
+        prev.left === safe.left && prev.right === safe.right ? prev : safe);
+    };
+    const scheduleViewport = () => {
+      if (!frame) frame = requestAnimationFrame(updateViewport);
     };
     updateViewport();
     try {
@@ -233,33 +225,22 @@ export default function PublicMobileRadialNavigation({
     } catch {
       // Invalid or unavailable storage keeps the default bottom-right placement.
     }
-    breakpoint.addEventListener("change", updateViewport);
-    window.addEventListener("resize", updateViewport, { passive: true });
-    window.addEventListener("orientationchange", updateViewport, { passive: true });
-    window.visualViewport?.addEventListener("resize", updateViewport, { passive: true });
+    breakpoint.addEventListener("change", scheduleViewport);
+    window.addEventListener("resize", scheduleViewport, { passive: true });
+    window.addEventListener("orientationchange", scheduleViewport, { passive: true });
+    window.visualViewport?.addEventListener("resize", scheduleViewport, { passive: true });
     return () => {
-      breakpoint.removeEventListener("change", updateViewport);
-      window.removeEventListener("resize", updateViewport);
-      window.removeEventListener("orientationchange", updateViewport);
-      window.visualViewport?.removeEventListener("resize", updateViewport);
+      breakpoint.removeEventListener("change", scheduleViewport);
+      window.removeEventListener("resize", scheduleViewport);
+      window.removeEventListener("orientationchange", scheduleViewport);
+      window.visualViewport?.removeEventListener("resize", scheduleViewport);
+      cancelAnimationFrame(frame);
       safeAreaProbe.remove();
     };
   }, []);
 
-  useEffect(() => {
-    if (!open) return;
-    const syncWheelAnchor = () => {
-      const rect = triggerRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      const nextAnchor = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-      setWheelAnchor(nextAnchor);
-    };
-    syncWheelAnchor();
-  }, [open, safeArea, triggerLeft, triggerTop, viewport]);
-
   useEffect(() => () => {
     if (clickTimerRef.current !== null) window.clearTimeout(clickTimerRef.current);
-    if (triggerTimerRef.current !== null) window.clearTimeout(triggerTimerRef.current);
     const trigger = triggerRef.current;
     const pointerId = triggerPointerRef.current?.id;
     if (trigger && pointerId !== undefined && trigger.hasPointerCapture(pointerId)) trigger.releasePointerCapture(pointerId);
@@ -267,12 +248,14 @@ export default function PublicMobileRadialNavigation({
 
   useEffect(() => {
     if (!isMobile) {
-      setOpen(false);
+      triggerPointerRef.current = null;
+      setTriggerDragging(false);
+      closeWheel(false);
     }
-  }, [isMobile]);
+  }, [closeWheel, isMobile]);
 
   useEffect(() => {
-    if (!portalReady || !isMobile) return;
+    if (!isMobile) return;
     const root = rootRef.current;
     const publicSite = document.querySelector(".portfolio-site");
     if (!root || !publicSite) return;
@@ -290,22 +273,36 @@ export default function PublicMobileRadialNavigation({
     const observer = new MutationObserver(syncThemeTokens);
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     return () => observer.disconnect();
-  }, [isMobile, portalReady]);
+  }, [isMobile]);
 
-  useEffect(() => {
-    if (!open) return;
-    const frame = requestAnimationFrame(() => closeRef.current?.focus());
+  useLayoutEffect(() => {
+    if (!open) {
+      if (restoreFocusRef.current) triggerRef.current?.focus({ preventScroll: true });
+      restoreFocusRef.current = false;
+      return;
+    }
+    const html = document.documentElement;
+    const { overflowY, scrollbarGutter } = html.style;
+    const hasScrollbar = window.innerWidth > html.clientWidth;
+    const resume = lenis && !lenis.isStopped;
+    if (resume) lenis.stop();
+    // Lenis uses overflow: clip, which drops the classic scrollbar gutter.
+    if (hasScrollbar) html.style.scrollbarGutter = "stable";
+    html.style.overflowY = "hidden";
+    closeRef.current?.focus({ preventScroll: true });
     const bodyOverflow = document.body.style.overflow;
     const publicSite = document.querySelector<HTMLElement>(".portfolio-site");
     const siteWasInert = publicSite?.inert ?? false;
     document.body.style.overflow = "hidden";
     if (publicSite) publicSite.inert = true;
     return () => {
-      cancelAnimationFrame(frame);
       document.body.style.overflow = bodyOverflow;
+      html.style.overflowY = overflowY;
+      html.style.scrollbarGutter = scrollbarGutter;
+      if (resume) lenis.start();
       if (publicSite) publicSite.inert = siteWasInert;
     };
-  }, [open]);
+  }, [open, lenis]);
 
   useEffect(() => {
     if (!open) return;
@@ -333,43 +330,29 @@ export default function PublicMobileRadialNavigation({
         ? (current <= 0 ? focusable.length - 1 : current - 1)
         : (current < 0 || current === focusable.length - 1 ? 0 : current + 1);
       event.preventDefault();
-      focusable[next]?.focus();
+      focusable[next]?.focus({ preventScroll: true });
     };
     document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
+    const dismiss = () => closeWheel(false);
+    window.addEventListener("popstate", dismiss);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("popstate", dismiss);
+    };
   }, [closeWheel, open, rotateBy]);
 
-  const handleKeyDownCapture = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      closeWheel(true);
-    }
-  };
-
-  if (!portalReady || !isMobile) return null;
+  if (!isMobile) return null;
 
   return createPortal(
     <>
       <div className={styles.themeControl} aria-hidden={open} inert={open}><ThemeToggle /></div>
       <div ref={rootRef} className={styles.root} data-open={open}>
-      <AnimatePresence>
-        {open && <motion.button
-          type="button"
-          className={styles.scrim}
-          aria-label="Close site navigation"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: reduceMotion ? 0.01 : 0.35 }}
-          onClick={() => closeWheel(true)}
-        />}
-      </AnimatePresence>
+      <div className={styles.scrim} aria-hidden="true" onClick={() => closeWheel(true)} />
       <button
         ref={triggerRef}
         type="button"
         className={styles.trigger}
         data-dragging={triggerDragging}
-        data-snapping={triggerSnapping}
         style={{ "--trigger-left": `${triggerLeft}px`, "--trigger-top": `${triggerTop}px` } as CSSProperties}
         aria-label="Open site navigation or drag to reposition"
         aria-expanded={open}
@@ -404,19 +387,17 @@ export default function PublicMobileRadialNavigation({
           className={styles.wheel}
           data-open={open}
           data-dragging={dragging}
-          data-snapping={snapping}
           style={{
             left: `${wheelLayout.anchorX - WHEEL_SIZE / 2}px`,
             top: `${wheelLayout.anchorY - WHEEL_SIZE / 2}px`,
             width: `${WHEEL_SIZE}px`,
             height: `${WHEEL_SIZE}px`,
-            "--rotation": `${rotation}deg`,
+            "--start-angle": `${wheelLayout.startAngle}deg`,
             "--wheel-radius": `${WHEEL_RADIUS}px`,
           } as CSSProperties}
           {...handlers}
-          onKeyDownCapture={handleKeyDownCapture}
         >
-          <div className={styles.rotor}>
+          <div className={styles.rotor} data-wheel-rotor>
             <div className={styles.disc} />
             <svg className={styles.rings} viewBox="0 0 300 300" aria-hidden="true">
               <circle className={styles.outerRing} cx="150" cy="150" r="144" />
@@ -436,8 +417,10 @@ export default function PublicMobileRadialNavigation({
                     "aria-label": `Go to ${label} section`,
                     "aria-current": activeId === id ? "location" as const : undefined,
                     className: styles.item,
-                    onFocus: () => revealItem(angle, revealAngle),
-                    onClick: () => { onNavigate(id); closeWheel(false); },
+                    onFocus: (event: React.FocusEvent<HTMLAnchorElement>) => {
+                      if (event.currentTarget.matches(":focus-visible")) revealItem(angle, revealAngle);
+                    },
+                    onClick: () => { closeWheel(false); onNavigate(id); },
                   };
                   const destination = href ?? `#${id}`;
                   return <li key={id} className={styles.itemPosition} style={{ "--angle": `${angle}deg`, "--index": index } as CSSProperties}>
