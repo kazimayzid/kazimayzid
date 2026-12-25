@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { fileURLToPath } from "node:url";
+import { activePageId, publicNavigation, publicNavigationHref } from "../src/data/public-navigation";
 import { parseServerEnv } from "../src/lib/env";
 import { getDb } from "../src/server/db";
 import { getAdminEmails, getSingleAdminEmail, normalizeEmail, resolveAdminAccess } from "../src/server/admin-policy";
@@ -2692,6 +2693,20 @@ test("Skills transfer defaults to a read-only audit and only creates validated m
   for (const field of ["id", "name", "description", "icon", "iconMediaId", "proficiency", "featured", "sortOrder", "isVisible", "createdAt", "updatedAt"]) {
     assert.match(script, new RegExp(`\\b${field}: row\\.${field}\\b`));
   }
+});
+
+test("public routes and legacy footer links share one destination per item", () => {
+  assert.deepEqual(publicNavigation.map(item => item.href), ["/", "/about", "/#skills", "/projects", "/#services", "/#contact"]);
+  for (const item of publicNavigation) {
+    assert.equal(publicNavigationHref("/#" + item.id), item.href);
+    assert.equal(publicNavigationHref(item.href), item.href);
+  }
+  assert.equal(publicNavigationHref("https://example.org/#about"), "https://example.org/#about");
+  assert.equal(activePageId("/projects/example"), "projects");
+  assert.equal(activePageId("/projects"), "projects");
+  assert.equal(activePageId("/about"), "about");
+  assert.equal(activePageId("/projects-extra"), undefined);
+  assert.equal(activePageId("/"), undefined);
 });
 
 test("public navigation and section tracking include the restored Skills section", async () => {

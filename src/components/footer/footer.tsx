@@ -1,6 +1,8 @@
 import { createElement } from "react";
 import { Facebook, Github, Globe, Instagram, Link2, Linkedin, Mail, MessageCircle, Send, Twitter, Youtube, type LucideIcon } from "lucide-react";
 import FooterReveal from "./FooterReveal";
+import PublicLink from "@/components/navbar/PublicLink";
+import { publicNavigationHref } from "@/data/public-navigation";
 import NavbarBrand from "@/components/navbar/NavbarBrand";
 import { defaultFooterSettings } from "@/lib/footer/schema";
 import { getFooterSettings, getPublicFooterData, type PublicFooterSocialLink } from "@/server/footer-settings";
@@ -51,17 +53,17 @@ export default async function Footer({ socialLinks, showAboutTeaser = false, hid
           <h2 id="footer-cta-heading">{settings.ctaHeading}</h2>
           <p>{settings.ctaDescription}</p>
         </div>
-        <a className="footer-cta-button" href={destination(settings.ctaDestination)}>{settings.ctaButtonLabel}<span aria-hidden="true">↗</span></a>
+        <PublicLink className="footer-cta-button" href={destination(settings.ctaDestination)}>{settings.ctaButtonLabel}<span aria-hidden="true">↗</span></PublicLink>
       </div>
     </section>}
     {settings.mainVisible && <div className="footer-main">
       <section className="footer-brand-column" aria-label="About this portfolio">
-        <a className="footer-brand-link" href="/#banner" aria-label="Kazi Mayzid home"><NavbarBrand /></a>
+        <PublicLink className="footer-brand-link" href="/" aria-label="Kazi Mayzid home"><NavbarBrand /></PublicLink>
         {settings.brandDescription && <p>{settings.brandDescription}</p>}
       </section>
       {settings.navigationEnabled && <nav className="footer-navigation" aria-label="Footer navigation">
         <h2>Explore</h2>
-        <ul>{settings.navigationLinks.filter((link) => link.visible).map((link) => <li key={link.id}><a href={destination(link.href)}>{link.label}</a></li>)}</ul>
+        <ul>{settings.navigationLinks.filter((link) => link.visible).map((link) => <li key={link.id}><PublicLink href={publicNavigationHref(link.href)}>{link.label}</PublicLink></li>)}</ul>
       </nav>}
       {settings.socialEnabled && <section className="footer-connect" aria-labelledby="footer-connect-heading">
         <h2 id="footer-connect-heading">Connect</h2>

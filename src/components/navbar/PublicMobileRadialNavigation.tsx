@@ -3,7 +3,7 @@
 import { useReducedMotion } from "motion/react";
 import { createPortal } from "react-dom";
 import { useLenis } from "lenis/react";
-import Link from "next/link";
+import PublicLink from "./PublicLink";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { X } from "lucide-react";
 import type { PublicNavigationItem } from "@/data/public-navigation";
@@ -62,11 +62,11 @@ function getWheelLayout(anchor: TriggerPoint, side: TriggerSide): WheelLayout {
 export default function PublicMobileRadialNavigation({
   links,
   activeId,
-  onNavigate,
+  current,
 }: {
   links: readonly PublicNavigationItem[];
-  activeId: string;
-  onNavigate: (id: string) => void;
+  activeId?: string;
+  current: "page" | "location";
 }) {
   const reduceMotion = useReducedMotion() ?? false;
   const [isMobile, setIsMobile] = useState(false);
@@ -415,18 +415,15 @@ export default function PublicMobileRadialNavigation({
                   const linkProps = {
                     "data-wheel-focusable": "true" as const,
                     "aria-label": `Go to ${label} section`,
-                    "aria-current": activeId === id ? "location" as const : undefined,
+                    "aria-current": activeId === id ? current : undefined,
                     className: styles.item,
                     onFocus: (event: React.FocusEvent<HTMLAnchorElement>) => {
                       if (event.currentTarget.matches(":focus-visible")) revealItem(angle, revealAngle);
                     },
-                    onClick: () => { closeWheel(false); onNavigate(id); },
+                    onClick: () => closeWheel(false),
                   };
-                  const destination = href ?? `#${id}`;
                   return <li key={id} className={styles.itemPosition} style={{ "--angle": `${angle}deg`, "--index": index } as CSSProperties}>
-                    {destination.startsWith("/") && !destination.startsWith("//")
-                      ? <Link href={destination} {...linkProps}>{linkContent}</Link>
-                      : <a href={destination} {...linkProps}>{linkContent}</a>}
+                    <PublicLink href={href} {...linkProps}>{linkContent}</PublicLink>
                   </li>;
                 })}
               </ul>

@@ -154,7 +154,13 @@ html[data-theme="light"] .portfolio-site {
 .portfolio-site :where(h1, h2, h3, h4, h5, h6) { font-family: var(--public-font-display); }
 .portfolio-site :where(a, button, input, textarea, select) { font-family: inherit; }
 .portfolio-site :where(a, button, input, textarea, select):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
-.portfolio-site button:disabled { cursor: not-allowed; }
+/* Low specificity keeps drag and component-specific cursors intact. */
+:where(a[href], button, summary, select, label[for], input:is([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"], [type="range"], [type="file"]),
+  [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="switch"], [role="combobox"]):where(:not(:disabled, [aria-disabled="true"], [data-disabled], [aria-busy="true"], [draggable="true"], [inert] *)) {
+  cursor: pointer;
+}
+:is(button, input, select, textarea, a[href], [role]):is(:disabled, [aria-disabled="true"], [data-disabled]) { cursor: not-allowed; }
+:is(button, a[href], [role="button"])[aria-busy="true"] { cursor: progress; }
 .portfolio-site img { max-width: 100%; }
 .portfolio-site ::selection { color: var(--text); background: color-mix(in srgb, var(--accent) 34%, transparent); }
 
@@ -340,10 +346,10 @@ html[data-theme="light"] .portfolio-site {
 .command-nav-label { position: relative; z-index: 1; overflow: hidden; max-width: 100%; color: inherit; font: 500 9px/1.2 var(--public-font-body); letter-spacing: .15em; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
 .portfolio-site .portfolio-command-nav a.command-nav-link::before { position: absolute; right: 5px; bottom: 3px; left: 5px; height: 18px; border-radius: 50%; background: radial-gradient(ellipse at bottom,color-mix(in srgb,var(--accent) 15%,transparent),transparent 72%); content: ""; opacity: 0; transition: opacity .25s ease; }
 .portfolio-site .portfolio-command-nav a.command-nav-link::after { position: absolute; bottom: 8px; left: 24%; width: 52%; height: 1px; background: linear-gradient(90deg,transparent,var(--accent),transparent); content: ""; transform: scaleX(0); transition: transform .3s ease; }
-.portfolio-site .portfolio-command-nav a.command-nav-link:hover,.portfolio-site .portfolio-command-nav a.command-nav-link:focus-visible,.portfolio-site .portfolio-command-nav a.command-nav-link[aria-current="location"] { background: var(--hover-surface); color: var(--accent-strong); }
-.portfolio-site .portfolio-command-nav a.command-nav-link:hover .command-nav-icon,.portfolio-site .portfolio-command-nav a.command-nav-link:focus-visible .command-nav-icon,.portfolio-site .portfolio-command-nav a.command-nav-link[aria-current="location"] .command-nav-icon { filter: drop-shadow(0 0 6px color-mix(in srgb,var(--accent) 65%,transparent)); transform: translateY(-2px); }
-.portfolio-site .portfolio-command-nav a.command-nav-link:hover::before,.portfolio-site .portfolio-command-nav a.command-nav-link:focus-visible::before,.portfolio-site .portfolio-command-nav a.command-nav-link[aria-current="location"]::before { opacity: 1; }
-.portfolio-site .portfolio-command-nav a.command-nav-link:hover::after,.portfolio-site .portfolio-command-nav a.command-nav-link:focus-visible::after,.portfolio-site .portfolio-command-nav a.command-nav-link[aria-current="location"]::after { transform: scaleX(1); }
+.portfolio-site .portfolio-command-nav a.command-nav-link:hover,.portfolio-site .portfolio-command-nav a.command-nav-link:focus-visible,.portfolio-site .portfolio-command-nav a.command-nav-link:is([aria-current="location"],[aria-current="page"]) { background: var(--hover-surface); color: var(--accent-strong); }
+.portfolio-site .portfolio-command-nav a.command-nav-link:hover .command-nav-icon,.portfolio-site .portfolio-command-nav a.command-nav-link:focus-visible .command-nav-icon,.portfolio-site .portfolio-command-nav a.command-nav-link:is([aria-current="location"],[aria-current="page"]) .command-nav-icon { filter: drop-shadow(0 0 6px color-mix(in srgb,var(--accent) 65%,transparent)); transform: translateY(-2px); }
+.portfolio-site .portfolio-command-nav a.command-nav-link:hover::before,.portfolio-site .portfolio-command-nav a.command-nav-link:focus-visible::before,.portfolio-site .portfolio-command-nav a.command-nav-link:is([aria-current="location"],[aria-current="page"])::before { opacity: 1; }
+.portfolio-site .portfolio-command-nav a.command-nav-link:hover::after,.portfolio-site .portfolio-command-nav a.command-nav-link:focus-visible::after,.portfolio-site .portfolio-command-nav a.command-nav-link:is([aria-current="location"],[aria-current="page"])::after { transform: scaleX(1); }
 .command-controls { display: flex; flex: 0 0 auto; align-items: center; }
 .command-chevron { position: absolute; right: 18px; bottom: 4px; width: 24px; height: 9px; opacity: .56; }
 .command-chevron::before { position: absolute; inset: 0; border-top: 1px solid color-mix(in srgb,var(--accent) 62%,transparent); border-right: 1px solid color-mix(in srgb,var(--accent) 62%,transparent); content: ""; clip-path: polygon(0 0,100% 0,50% 100%); }
@@ -352,7 +358,7 @@ html[data-theme="light"] .portfolio-site {
 .portfolio-site .portfolio-mobile-header .command-brand { min-width: 0; flex: 0 1 auto; }
 .portfolio-site .portfolio-mobile-menu { position: fixed; z-index: 49; top: calc(env(safe-area-inset-top) + 74px); right: 10px; left: 10px; max-height: calc(100dvh - env(safe-area-inset-top) - 86px); overflow-y: auto; border-radius: 16px; }
 .portfolio-site .portfolio-mobile-menu ul { margin: 0; padding: 0; list-style: none; }
-.portfolio-site .portfolio-mobile-menu a[aria-current="location"] { color: var(--accent); background: var(--active-surface); }
+.portfolio-site .portfolio-mobile-menu a:is([aria-current="location"],[aria-current="page"]) { color: var(--accent); background: var(--active-surface); }
 
 .portfolio-site .glass-tag,.portfolio-site .glass-control,.portfolio-site .glass-button { color-scheme: inherit; }
 html:has(.portfolio-site) { --accent: #9fc0ee; --portfolio-command-height: 96px; scroll-padding-top: calc(var(--portfolio-command-height) + env(safe-area-inset-top) + 18px); }

@@ -2,38 +2,27 @@
 
 import { createElement, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import Link from "next/link";
+import PublicLink from "./PublicLink";
 import ThemeToggle from "./ThemeToggle";
 import NavbarBrand from "./NavbarBrand";
 import PublicMobileRadialNavigation from "./PublicMobileRadialNavigation";
-import { publicNavigation } from "../../data/public-navigation";
+import { activePageId, publicNavigation } from "../../data/public-navigation";
 
-function NavigationAnchor({ href, className, onClick, children, ariaLabel, ariaCurrent }) {
-  const shared = { className, onClick, "aria-label": ariaLabel, "aria-current": ariaCurrent };
-  return href.startsWith("/")
-    ? <Link href={href} {...shared}>{children}</Link>
-    : <a href={href} {...shared}>{children}</a>;
-}
-
-export default function Navbar({ showAboutTeaser = true }) {
-  const [activeId, setActiveId] = useState("banner");
+export default function Navbar() {
+  const [sectionId, setSectionId] = useState("banner");
   const pathname = usePathname();
-  const navigationLinks = publicNavigation.map((item) => ({
-    ...item,
-    href: item.id === "about" && (!showAboutTeaser || pathname !== "/") ? "/about" : pathname === "/" ? `#${item.id}` : `/#${item.id}`,
-  }));
+  const activeId = pathname === "/" ? sectionId : activePageId(pathname);
+  const current = pathname === "/" ? "location" : "page";
 
   useEffect(() => {
-    if (pathname !== "/") {
-      setActiveId(pathname === "/about" ? "about" : pathname === "/projects" ? "projects" : "banner");
-      return;
-    }
+    if (pathname !== "/") return;
     let frame = 0;
     const updateActiveSection = () => {
-      cancelAnimationFrame(frame);
+      if (frame) return;
       frame = requestAnimationFrame(() => {
+        frame = 0;
         if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2) {
-          setActiveId("contact");
+          setSectionId("contact");
           return;
         }
         let current = "banner";
@@ -41,7 +30,7 @@ export default function Navbar({ showAboutTeaser = true }) {
           const section = document.getElementById(id);
           if (section && section.getBoundingClientRect().top <= 160) current = id;
         }
-        setActiveId(current);
+        setSectionId(current);
       });
     };
 
@@ -59,10 +48,6 @@ export default function Navbar({ showAboutTeaser = true }) {
     };
   }, [pathname]);
 
-  const handleNavClick = (id) => {
-    setActiveId(id);
-  };
-
   return (
     <div className="portfolio-navbar">
       <header className="portfolio-command-bar fixed inset-x-0 top-0 z-50 hidden">
@@ -72,23 +57,22 @@ export default function Navbar({ showAboutTeaser = true }) {
           <span className="command-chevron" />
         </div>
         <div className="portfolio-command-inner">
-          <NavigationAnchor href={pathname === "/" ? "#banner" : "/#banner"} className="command-brand" onClick={() => handleNavClick("banner")} ariaLabel="Kazi Mayzid home">
+          <PublicLink href="/" className="command-brand" aria-label="Kazi Mayzid home">
             <NavbarBrand />
-          </NavigationAnchor>
+          </PublicLink>
           <span className="command-brand-divider" aria-hidden="true"><i /></span>
           <nav className="portfolio-command-nav" aria-label="Main navigation">
             <ul>
-              {navigationLinks.map(({ label, id, icon, href }) => (
+              {publicNavigation.map(({ label, id, icon, href }) => (
                 <li key={id}>
-                  <NavigationAnchor
+                  <PublicLink
                     href={href}
                     className="command-nav-link"
-                    onClick={() => handleNavClick(id)}
-                    ariaCurrent={activeId === id ? "location" : undefined}
+                    aria-current={activeId === id ? current : undefined}
                   >
                     {createElement(icon, { className: "command-nav-icon", size: 23, strokeWidth: 1.6, "aria-hidden": "true" })}
                     <span className="command-nav-label">{label}</span>
-                  </NavigationAnchor>
+                  </PublicLink>
                 </li>
               ))}
             </ul>
@@ -99,13 +83,13 @@ export default function Navbar({ showAboutTeaser = true }) {
 
       <header className="portfolio-mobile-header glass-header fixed inset-x-0 top-0 z-50 md:hidden">
         <div className="flex items-center justify-between px-3 py-3">
-          <NavigationAnchor href={pathname === "/" ? "#banner" : "/#banner"} className="command-brand" onClick={() => handleNavClick("banner")} ariaLabel="Kazi Mayzid home">
+          <PublicLink href="/" className="command-brand" aria-label="Kazi Mayzid home">
             <NavbarBrand />
-          </NavigationAnchor>
+          </PublicLink>
           <span className="sr-only">Use the floating navigation button to browse the site.</span>
         </div>
       </header>
-      <PublicMobileRadialNavigation links={navigationLinks} activeId={activeId} onNavigate={handleNavClick} />
+      <PublicMobileRadialNavigation links={publicNavigation} activeId={activeId} current={current} />
     </div>
   );
 }

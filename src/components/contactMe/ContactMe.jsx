@@ -119,8 +119,8 @@ export default function ContactMe({ socialLinks = [] }) {
   });
 
   return (
-    <Container>
-      <section id="contact" data-aos="fade-up" className="portfolio-section contact-section">
+    <section id="contact"><Container>
+      <div data-aos="fade-up" className="portfolio-section contact-section">
         <header className="section-heading">
           <span className="section-kicker">Get in touch</span>
           <h2 className="section-title">Let's work together.</h2>
@@ -198,7 +198,7 @@ export default function ContactMe({ socialLinks = [] }) {
             </p>
           </div>
         </div>
-      </section>
-    </Container>
+      </div>
+    </Container></section>
   );
 }
